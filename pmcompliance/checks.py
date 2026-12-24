@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Dict, List, Optional, Tuple
 
-from . import names
+from . import desk, names
 from .extract import Extraction, Field
 from .parsing import parse_date, parse_money
 
@@ -24,16 +24,32 @@ STATUS_ORDER = {"compliant": 0, "expiring_soon": 1, "needs_review": 2, "missing"
 
 def load_requirements(path: str) -> dict:
     with open(path) as fh:
-        return json.load(fh)
+        req = json.load(fh)
+    return with_rules(req, req["rulesets"][-1])
+
+
+def with_rules(req: dict, ruleset: dict, trade: Optional[str] = None) -> dict:
+    """`req` with the parts that come from the rule set: documents per trade and the
+    certificate minimums a vendor has to meet before any particular job."""
+    needs = {t: desk.resolve(ruleset, t, None, 0) for t in req["trades"]}
+    # Without a trade: what every trade has in common.
+    need = needs[trade] if trade else {k: v for k, v in needs[req["trades"][0]].items()
+                                       if all(k in n for n in needs.values())}
+    coi = dict(req["doc_types"]["coi"],
+               min_per_occurrence=need["gl_occurrence"]["value"] if "gl_occurrence" in need else None,
+               additional_insured_required="additional_insured" in need)
+    return dict(req, doc_types=dict(req["doc_types"], coi=coi),
+                vendor={t: (["coi"] if any(k in n for k in desk.KEYS if k not in ("license", "w9"))
+                            else []) + (["w9"] if "w9" in n else [])
+                        + (["trade_license"] if "license" in n else []) for t, n in needs.items()})
 
 
 def required_docs(req: dict, kind: str, trade: Optional[str] = None,
                   has_hoa: bool = False) -> List[str]:
     if kind == "vendor":
-        by_trade = req["vendor"]["by_trade"]
-        if trade not in by_trade:
+        if trade not in req["vendor"]:
             raise KeyError("no requirements defined for trade %r" % trade)
-        return list(req["vendor"]["all_trades"]) + list(by_trade[trade])
+        return list(req["vendor"][trade])
     docs = list(req["owner"]["always"])
     if has_hoa:
         docs += req["owner"]["if_property_has_hoa"]

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "M-301",
+    "from": "office@northgate.example.com",
+    "subject": "Re: Documents needed for your vendor file [{ref:V-103}]",
+    "received": "2026-11-12T15:42:00Z",
+    "text": "Hi, renewed certificate attached. The new policy started on the 10th.\n\nNorthgate office"
+  },
+  {
+    "id": "M-302",
+    "from": "certs@demobrokers.example.com",
+    "subject": "Certificate for Greenway Grounds LLC [{ref:V-104}]",
+    "received": "2026-11-12T17:05:00Z",
+    "text": "Please find the reissued certificate for our insured with the higher limits.\n\nDemo Insurance Brokers"
+  },
+  {
+    "id": "M-303",
+    "from": "accounts@bluepipe-billing.example.net",
+    "subject": "Updated W-9 for Bluepipe",
+    "received": "2026-11-13T07:18:00Z",
+    "text": "Hello, we changed our tax details. Please use the attached W-9 for all payments from today."
+  },
+  {
+    "id": "M-304",
+    "from": "elena@owners.example.com",
+    "subject": "HOA rules for Willow Court",
+    "received": "2026-11-13T08:02:00Z",
+    "text": "Here are the rules from the HOA. Is anything else missing?\n\nElena"
+  },
+  {
+    "id": "M-305",
+    "from": "office@copperleaf.example.com",
+    "subject": "Re: Renewal due Dec 1, 2026 [{ref:V-102}]",
+    "received": "2026-11-13T08:30:00Z",
+    "text": "Our broker issues the renewal on November 24. We will send it the same day."
+  },
+  {
+    "id": "M-306",
+    "from": "office@coolbreeze.example.com",
+    "subject": "Licence copy",
+    "received": "2026-11-13T08:51:00Z",
+    "text": "Scan of our state licence attached."
+  }
+]

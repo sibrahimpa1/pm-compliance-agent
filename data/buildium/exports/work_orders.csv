@@ -1,0 +1,16 @@
+﻿Work Order ID,Title,Vendor ID,Property ID,Amount,Start,Due,Status
+W-481,Panel inspection,V-101,P-301,640,2026-06-22,2026-06-22,Completed
+W-495,"No-heat call, unit 6",V-103,P-304,480,2026-11-04,2026-11-04,Completed
+W-498,Lobby deep clean,V-109,P-303,410,2026-10-28,2026-10-28,Completed
+W-501,Boiler replacement,V-103,P-306,14200,2026-11-16,2026-11-17,Scheduled
+W-502,"Furnace tune-ups, 12 units",V-103,P-304,2100,2026-11-18,2026-11-18,Scheduled
+W-503,Whole-house repipe,V-102,P-302,8400,2026-11-30,2026-12-03,Scheduled
+W-504,Main line jetting,V-107,P-303,900,2026-11-17,2026-11-17,Scheduled
+W-505,Fall cleanup and gutters,V-104,P-306,1900,2026-11-19,2026-11-19,Scheduled
+W-506,Common-area lighting,V-101,P-306,18500,2026-11-20,2026-11-24,Scheduled
+W-507,GFCI replacement,V-106,P-301,780,2026-11-17,2026-11-17,Scheduled
+W-508,"Turnover clean, unit 3",V-105,P-304,320,2026-11-14,2026-11-14,Scheduled
+W-509,Move-out clean,V-109,P-305,280,2026-11-16,2026-11-16,Scheduled
+W-510,Heat pump service,V-108,P-305,350,2026-11-17,2026-11-17,Scheduled
+W-511,Water heater swap,V-102,P-305,1650,2026-11-16,2026-11-16,Scheduled
+W-512,Smoke detector circuit,V-101,P-304,1100,2026-11-18,2026-11-18,Scheduled

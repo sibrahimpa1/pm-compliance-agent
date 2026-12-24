@@ -15,23 +15,29 @@
       "page": 1,
       "value": "$2,000,000"
     },
+    "auto_limit": {
+      "confidence": 0.95,
+      "line": "Automobile Liability: $1,000,000",
+      "page": 1,
+      "value": "$1,000,000"
+    },
     "effective_date": {
       "confidence": 0.97,
-      "line": "Policy Effective Date: 07/01/2026",
+      "line": "Policy Effective Date: 12/01/2025",
       "page": 1,
-      "value": "07/01/2026"
+      "value": "12/01/2025"
     },
     "expiry_date": {
       "confidence": 0.97,
-      "line": "Policy Expiration Date: 07/01/2027",
+      "line": "Policy Expiration Date: 12/01/2026",
       "page": 1,
-      "value": "07/01/2027"
+      "value": "12/01/2026"
     },
     "insured_name": {
       "confidence": 0.98,
-      "line": "Insured: Brightline Electric LLC",
+      "line": "Insured: Copperleaf Plumbing Company",
       "page": 1,
-      "value": "Brightline Electric LLC"
+      "value": "Copperleaf Plumbing Company"
     },
     "insurer": {
       "confidence": 0.97,
@@ -47,18 +53,36 @@
     },
     "policy_number": {
       "confidence": 0.97,
-      "line": "Policy Number: CGL-00-1001",
+      "line": "Policy Number: CGL-00-1002",
       "page": 1,
-      "value": "CGL-00-1001"
+      "value": "CGL-00-1002"
     },
     "policy_type": {
       "confidence": 0.96,
       "line": "Type of Insurance: Commercial General Liability - Occurrence",
       "page": 1,
       "value": "Commercial General Liability - Occurrence"
+    },
+    "umbrella_limit": {
+      "confidence": 0.95,
+      "line": "Umbrella Liability: None",
+      "page": 1,
+      "value": "None"
+    },
+    "waiver_of_subrogation": {
+      "confidence": 0.94,
+      "line": "Waiver of Subrogation: Not included",
+      "page": 1,
+      "value": "Not included"
+    },
+    "workers_comp": {
+      "confidence": 0.95,
+      "line": "Workers Compensation: Statutory limits",
+      "page": 1,
+      "value": "Statutory limits"
     }
   },
   "route": "text",
-  "sha256": "c48c38f5cf140d36208d032c739ddc28839cebc52a387266cb94c52864ecb374",
-  "source": "data/docs/V-101/coi.pdf"
+  "sha256": "3159b99be555e31e6f3ff0e053d01193dd84cf1d5236bfa5fb553c21952e471c",
+  "source": "data/docs/V-102/coi.pdf"
 }

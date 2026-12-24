@@ -15,6 +15,12 @@
       "page": 1,
       "value": "$2,000,000"
     },
+    "auto_limit": {
+      "confidence": 0.84,
+      "line": "AUTOMOBILE LIABILITY: $1,000,000",
+      "page": 1,
+      "value": "$1,000,000"
+    },
     "effective_date": {
       "confidence": 0.83,
       "line": "POLICY EFFECTIVE DATE: 04/01/2026",
@@ -56,9 +62,27 @@
       "line": "TYPE OF INSURANCE: COMMERCIAL GENERAL LIABILITY - OCCURRENCE",
       "page": 1,
       "value": "Commercial General Liability - Occurrence"
+    },
+    "umbrella_limit": {
+      "confidence": 0.83,
+      "line": "UMBRELLA LIABILITY: NONE",
+      "page": 1,
+      "value": "None"
+    },
+    "waiver_of_subrogation": {
+      "confidence": 0.81,
+      "line": "WAIVER OF SUBROGATION: NOT INCLUDED",
+      "page": 1,
+      "value": "Not included"
+    },
+    "workers_comp": {
+      "confidence": 0.86,
+      "line": "WORKERS COMPENSATION: STATUTORY LIMITS",
+      "page": 1,
+      "value": "Statutory limits"
     }
   },
   "route": "vision",
-  "sha256": "4fd18902bfd8597a20a07ae90f016ee61b1ffde417f155c43b2e9ec15f528dcb",
+  "sha256": "5c3d308955c2fec04c1f29e2e8f71a735674dc9514fa239a4df6a51c4871dd0a",
   "source": "data/docs/V-109/scan_0042.pdf"
 }

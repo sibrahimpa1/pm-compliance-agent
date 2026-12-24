@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Dict, List, Optional
 
-from .parsing import parse_date, parse_yes
+from .parsing import parse_date, parse_money, parse_yes
 
 # Fields this design assumes the API does NOT provide (read or write). Each one
 # says where the value comes from instead. Verify per account before a pilot.
@@ -77,6 +77,20 @@ class PropertyRecord:
     address: str
     has_hoa: bool = False
     hoa_name: str = ""
+    kind: str = ""
+    units: int = 1
+
+
+@dataclass
+class WorkOrder:
+    order_id: str
+    title: str
+    vendor_id: str
+    property_id: str
+    value: int
+    start: date
+    end: date
+    done: bool = False
 
 
 @dataclass
@@ -116,6 +130,9 @@ class BuildiumApiClient:
 
     def rental_properties(self) -> list:
         return self._get("rental_properties")
+
+    def work_orders(self) -> list:
+        return self._get("work_orders")
 
 
 # ------------------------------------------------------------------ tier (b)
@@ -161,7 +178,10 @@ VENDOR_EXPORT_COLUMNS = {
 OWNER_EXPORT_COLUMNS = {"owner_id": "Owner ID", "name": "Owner Name", "email": "Email",
                         "property_ids": "Property IDs"}
 PROPERTY_EXPORT_COLUMNS = {"property_id": "Property ID", "address": "Address", "hoa": "HOA",
-                           "hoa_name": "HOA Name"}
+                           "hoa_name": "HOA Name", "kind": "Type", "units": "Units"}
+WORK_ORDER_EXPORT_COLUMNS = {"id": "Work Order ID", "title": "Title", "vendor_id": "Vendor ID",
+                             "property_id": "Property ID", "value": "Amount", "start": "Start",
+                             "end": "Due", "status": "Status"}
 
 
 # ------------------------------------------------------------------ adapter
@@ -222,7 +242,8 @@ class BuildiumAdapter:
 
     def owners(self) -> List[OwnerRecord]:
         props = {r["property_id"]: PropertyRecord(r["property_id"], r["address"],
-                                                  bool(parse_yes(r["hoa"])), r["hoa_name"])
+                                                  bool(parse_yes(r["hoa"])), r["hoa_name"],
+                                                  r["kind"], int(r["units"] or 1))
                  for r in self._export("property_list.csv", PROPERTY_EXPORT_COLUMNS)}
         try:
             api_owners = self.api.rental_owners()
@@ -246,9 +267,31 @@ class BuildiumAdapter:
                 base = props.get(key) or PropertyRecord(key, "")
                 api_p = api_props.get(key, {})
                 addr = (api_p.get("Address") or {}).get("AddressLine1") or base.address
-                plist.append(PropertyRecord(key, addr, base.has_hoa, base.hoa_name))
+                plist.append(PropertyRecord(key, addr, base.has_hoa, base.hoa_name, base.kind,
+                                            base.units))
             out.append(OwnerRecord("O-%d" % o["Id"], name, o.get("Email") or "", plist,
                                    {"name": "api", "properties": "api", "has_hoa": "export"}))
+        return out
+
+    def work_orders(self) -> List[WorkOrder]:
+        try:
+            rows = [{"id": "W-%d" % w["Id"], "title": w.get("Title") or "",
+                     "vendor_id": "V-%d" % w["VendorId"], "property_id": "P-%d" % w["PropertyId"],
+                     "value": w.get("BillAmount") or 0, "start": w.get("StartDate"),
+                     "end": w.get("DueDate"), "status": w.get("Status") or ""}
+                    for w in self.api.work_orders()]
+        except ApiUnavailable as exc:
+            self.notes.append("%s; work orders read from the CSV export" % exc)
+            rows = self._export("work_orders.csv", WORK_ORDER_EXPORT_COLUMNS)
+        out = []
+        for r in rows:
+            start, end = parse_date(r["start"]), parse_date(r["end"]) or parse_date(r["start"])
+            value = parse_money(str(r["value"]))
+            if start is None or end is None or value is None or end < start:
+                self.notes.append("work order %s skipped: unreadable dates or amount" % r["id"])
+                continue
+            out.append(WorkOrder(r["id"], r["title"], r["vendor_id"], r["property_id"], value,
+                                 start, end, r["status"].strip().lower() == "completed"))
         return out
 
     # -------------------------------------------------------------- changes

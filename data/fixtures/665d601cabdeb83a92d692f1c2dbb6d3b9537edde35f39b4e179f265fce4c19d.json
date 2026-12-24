@@ -15,23 +15,29 @@
       "page": 1,
       "value": "$2,000,000"
     },
+    "auto_limit": {
+      "confidence": 0.95,
+      "line": "Automobile Liability: $1,000,000",
+      "page": 1,
+      "value": "$1,000,000"
+    },
     "effective_date": {
       "confidence": 0.97,
-      "line": "Policy Effective Date: 10/31/2025",
+      "line": "Policy Effective Date: 06/15/2025",
       "page": 1,
-      "value": "10/31/2025"
+      "value": "06/15/2025"
     },
     "expiry_date": {
       "confidence": 0.97,
-      "line": "Policy Expiration Date: 10/31/2026",
+      "line": "Policy Expiration Date: 06/15/2026",
       "page": 1,
-      "value": "10/31/2026"
+      "value": "06/15/2026"
     },
     "insured_name": {
       "confidence": 0.98,
-      "line": "Insured: Northgate H.V.A.C. Services, Inc.",
+      "line": "Insured: Brightline Electric LLC",
       "page": 1,
-      "value": "Northgate H.V.A.C. Services, Inc."
+      "value": "Brightline Electric LLC"
     },
     "insurer": {
       "confidence": 0.97,
@@ -47,18 +53,36 @@
     },
     "policy_number": {
       "confidence": 0.97,
-      "line": "Policy Number: CGL-00-1003",
+      "line": "Policy Number: CGL-00-0901",
       "page": 1,
-      "value": "CGL-00-1003"
+      "value": "CGL-00-0901"
     },
     "policy_type": {
       "confidence": 0.96,
       "line": "Type of Insurance: Commercial General Liability - Occurrence",
       "page": 1,
       "value": "Commercial General Liability - Occurrence"
+    },
+    "umbrella_limit": {
+      "confidence": 0.95,
+      "line": "Umbrella Liability: $2,000,000",
+      "page": 1,
+      "value": "$2,000,000"
+    },
+    "waiver_of_subrogation": {
+      "confidence": 0.94,
+      "line": "Waiver of Subrogation: Included, in favor of Sample Residential Management LLC",
+      "page": 1,
+      "value": "Included, in favor of Sample Residential Management LLC"
+    },
+    "workers_comp": {
+      "confidence": 0.95,
+      "line": "Workers Compensation: Statutory limits",
+      "page": 1,
+      "value": "Statutory limits"
     }
   },
   "route": "text",
-  "sha256": "385c432485c982b1febccd958c75e3d59ec2ae7eb997d0414ef4f0e63729d781",
-  "source": "data/docs/V-103/coi.pdf"
+  "sha256": "665d601cabdeb83a92d692f1c2dbb6d3b9537edde35f39b4e179f265fce4c19d",
+  "source": "data/docs/V-101/coi_2025.pdf"
 }

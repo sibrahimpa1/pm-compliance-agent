@@ -1,18 +1,17 @@
 {
   "management_company": "Sample Residential Management LLC",
   "reminder_window_days": 30,
-  "min_confidence": 0.80,
-  "name_match": {"accept": 0.90, "review": 0.75},
-  "owner_followup_every_days": 7,
-
+  "min_confidence": 0.8,
+  "name_match": {
+    "accept": 0.9,
+    "review": 0.75
+  },
   "doc_types": {
     "coi": {
       "label": "Certificate of Insurance",
       "expires": true,
       "name_field": "insured_name",
-      "blocks_dispatch": true,
-      "min_per_occurrence": 1000000,
-      "additional_insured_required": true
+      "blocks_dispatch": true
     },
     "w9": {
       "label": "W-9",
@@ -49,20 +48,164 @@
       "expires": false
     }
   },
-
-  "vendor": {
-    "all_trades": ["coi", "w9"],
-    "by_trade": {
-      "electrical": ["trade_license"],
-      "plumbing": ["trade_license"],
-      "hvac": ["trade_license"],
-      "landscaping": [],
-      "cleaning": []
-    }
-  },
-
   "owner": {
-    "always": ["w9", "landlord_insurance", "management_agreement", "direct_deposit"],
-    "if_property_has_hoa": ["hoa_rules"]
+    "always": [
+      "w9",
+      "landlord_insurance",
+      "management_agreement",
+      "direct_deposit"
+    ],
+    "if_property_has_hoa": [
+      "hoa_rules"
+    ]
+  },
+  "trades": [
+    "cleaning",
+    "electrical",
+    "hvac",
+    "landscaping",
+    "plumbing"
+  ],
+  "rulesets": [
+    {
+      "version": 1,
+      "effective_from": "2026-01-01",
+      "by": "Dana Whitfield",
+      "at": "2025-12-15T10:00:00Z",
+      "note": "First written policy",
+      "umbrella_tops_up": true,
+      "rules": [
+        {
+          "id": "all",
+          "label": "Every vendor",
+          "when": {},
+          "require": {
+            "gl_occurrence": 1000000,
+            "additional_insured": true,
+            "w9": true
+          }
+        },
+        {
+          "id": "licensed",
+          "label": "Licensed trades",
+          "when": {
+            "trades": [
+              "electrical",
+              "hvac",
+              "plumbing"
+            ]
+          },
+          "require": {
+            "license": true
+          }
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "effective_from": "2026-09-01",
+      "by": "Dana Whitfield",
+      "at": "2026-08-20T10:00:00Z",
+      "note": "Added HOA and large-job limits after the insurance review",
+      "umbrella_tops_up": true,
+      "rules": [
+        {
+          "id": "all",
+          "label": "Every vendor",
+          "when": {},
+          "require": {
+            "gl_occurrence": 1000000,
+            "additional_insured": true,
+            "w9": true
+          }
+        },
+        {
+          "id": "licensed",
+          "label": "Licensed trades",
+          "when": {
+            "trades": [
+              "electrical",
+              "hvac",
+              "plumbing"
+            ]
+          },
+          "require": {
+            "license": true
+          }
+        },
+        {
+          "id": "crews",
+          "label": "Crews on site",
+          "when": {
+            "trades": [
+              "electrical",
+              "hvac",
+              "landscaping",
+              "plumbing"
+            ]
+          },
+          "require": {
+            "workers_comp": true,
+            "auto": 500000
+          }
+        },
+        {
+          "id": "hoa",
+          "label": "HOA properties",
+          "when": {
+            "hoa": true
+          },
+          "require": {
+            "gl_aggregate": 2000000,
+            "waiver": true
+          }
+        },
+        {
+          "id": "large",
+          "label": "Jobs from $10,000",
+          "when": {
+            "min_value": 10000
+          },
+          "require": {
+            "gl_aggregate": 2000000,
+            "umbrella": 1000000,
+            "waiver": true
+          }
+        }
+      ]
+    }
+  ],
+  "desk": {
+    "escalate_to": "operations lead",
+    "reference_salt": "demo",
+    "override": {
+      "max_hours": 72,
+      "min_note": 15,
+      "never": [
+        "coi_missing",
+        "workers_comp"
+      ],
+      "reasons": {
+        "emergency": "Emergency repair",
+        "renewal_in_hand": "Renewal confirmed by the broker",
+        "low_risk": "No tools, no access to units"
+      }
+    },
+    "chase": {
+      "fix": [
+        0,
+        3,
+        7,
+        10
+      ],
+      "renewal": [
+        -30,
+        -14,
+        -7,
+        -1
+      ],
+      "min_gap_days": 3,
+      "max_snooze_days": 21
+    }
   }
 }

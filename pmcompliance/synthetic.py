@@ -47,7 +47,9 @@ def _r(label: str, value: str, field: Optional[str] = None, conf: float = 0.97) 
 
 def coi(entity: str, insured: str, policy: str, eff: str, exp: str, each_occ: str,
         aggregate: str, additional_insured: str, filename: str = "coi.pdf",
-        scanned: bool = False, conf: Optional[Dict[str, float]] = None) -> DocSpec:
+        scanned: bool = False, conf: Optional[Dict[str, float]] = None, auto: str = "$1,000,000",
+        umbrella: str = "None", workers: str = "Statutory limits",
+        waiver: str = "Not included") -> DocSpec:
     c = conf or {}
     rows = [
         _r("Producer", "Demo Insurance Brokers, 1 Example Plaza, Anytown, TX 00000"),
@@ -60,6 +62,11 @@ def coi(entity: str, insured: str, policy: str, eff: str, exp: str, each_occ: st
         _r("Policy Expiration Date", exp, "expiry_date", c.get("expiry_date", 0.97)),
         _r("Each Occurrence", each_occ, "per_occurrence_limit", c.get("per_occurrence_limit", 0.96)),
         _r("General Aggregate", aggregate, "aggregate_limit", c.get("aggregate_limit", 0.96)),
+        _r("Automobile Liability", auto, "auto_limit", c.get("auto_limit", 0.95)),
+        _r("Umbrella Liability", umbrella, "umbrella_limit", c.get("umbrella_limit", 0.95)),
+        _r("Workers Compensation", workers, "workers_comp", c.get("workers_comp", 0.95)),
+        _r("Waiver of Subrogation", waiver, "waiver_of_subrogation",
+           c.get("waiver_of_subrogation", 0.94)),
         _r("Additional Insured", additional_insured, "additional_insured",
            c.get("additional_insured", 0.95)),
         _r("Certificate Holder", "%s, %s" % (MGMT, MGMT_ADDR)),
@@ -82,17 +89,19 @@ def w9(entity: str, legal_name: str, classification: str, tin_label: str, tin: s
 
 
 def license_doc(entity: str, licensee: str, trade: str, number: str, state: str,
-                issued: str, expires: str) -> DocSpec:
+                issued: str, expires: str, filename: str = "trade_license.pdf",
+                scanned: bool = False, conf: Optional[Dict[str, float]] = None) -> DocSpec:
+    c = conf or {}
     rows = [
         _r("Licensee", licensee, "licensee_name", 0.98),
-        _r("License Type", trade, "trade", 0.96),
-        _r("License Number", number, "license_number", 0.98),
+        _r("License Type", trade, "trade", c.get("trade", 0.96)),
+        _r("License Number", number, "license_number", c.get("license_number", 0.98)),
         _r("Issuing State", state, "state", 0.98),
-        _r("Issued", issued, "issue_date", 0.96),
-        _r("Expires", expires, "expiry_date", 0.97),
+        _r("Issued", issued, "issue_date", c.get("issue_date", 0.96)),
+        _r("Expires", expires, "expiry_date", c.get("expiry_date", 0.97)),
         _r("Issued by", "State Trade Licensing Board (synthetic)"),
     ]
-    return DocSpec(entity, "trade_license.pdf", "trade_license", "STATE TRADE LICENSE", rows)
+    return DocSpec(entity, filename, "trade_license", "STATE TRADE LICENSE", rows, scanned)
 
 
 def landlord_insurance(entity: str, insured: str, prop: str, policy: str, eff: str,
@@ -151,6 +160,7 @@ def hoa_rules(entity: str, hoa: str, prop: str, revised: str) -> DocSpec:
 
 
 AI_OK = MGMT
+WAIVER = "Included, in favor of " + MGMT
 SIG = "/s/ signed electronically"
 
 
@@ -159,7 +169,11 @@ def all_specs() -> List[DocSpec]:
     # ---------------------------------------------------------------- vendors
     # V-101 everything valid
     s.append(coi("V-101", "Brightline Electric LLC", "CGL-00-1001", "07/01/2026", "07/01/2027",
-                 "$1,000,000", "$2,000,000", AI_OK))
+                 "$1,000,000", "$2,000,000", AI_OK, umbrella="$2,000,000", waiver=WAIVER))
+    # Last year's certificate ended 15 days before this one started.
+    s.append(coi("V-101", "Brightline Electric LLC", "CGL-00-0901", "06/15/2025", "06/15/2026",
+                 "$1,000,000", "$2,000,000", AI_OK, filename="coi_2025.pdf",
+                 umbrella="$2,000,000", waiver=WAIVER))
     s.append(w9("V-101", "Brightline Electric LLC", "LLC (partnership)", "EIN", "00-0000101", SIG,
                 "01/15/2026"))
     s.append(license_doc("V-101", "Brightline Electric LLC", "Electrical Contractor", "EC-000101",
@@ -173,7 +187,8 @@ def all_specs() -> List[DocSpec]:
                          "03/31/2025", "03/31/2027"))
     # V-103 COI expired -> dispatch paused
     s.append(coi("V-103", "Northgate H.V.A.C. Services, Inc.", "CGL-00-1003", "10/31/2025",
-                 "10/31/2026", "$1,000,000", "$2,000,000", AI_OK))
+                 "10/31/2026", "$1,000,000", "$2,000,000", AI_OK, umbrella="$2,000,000",
+                 waiver=WAIVER))
     s.append(w9("V-103", "Northgate HVAC Services, Inc.", "C corporation", "EIN", "00-0000103", SIG,
                 "11/20/2025"))
     s.append(license_doc("V-103", "Northgate HVAC Services, Inc.",
@@ -186,24 +201,28 @@ def all_specs() -> List[DocSpec]:
                 "05/02/2026"))
     # V-105 insured name does not match the vendor's legal name
     s.append(coi("V-105", "Sparkle Shine Janitorial Services Inc.", "CGL-00-1005", "06/01/2026",
-                 "05/31/2027", "$1,000,000", "$2,000,000", AI_OK))
+                 "05/31/2027", "$1,000,000", "$2,000,000", AI_OK, workers="Not carried"))
     s.append(w9("V-105", "Sparkle & Shine Cleaning LLC", "LLC (single member)", "EIN", "00-0000105",
                 SIG, "06/04/2026"))
     # V-106 management company missing as additional insured
     s.append(coi("V-106", "Riverbend Electrical Contractors Inc.", "CGL-00-1006", "08/15/2026",
-                 "08/15/2027", "$1,000,000", "$2,000,000", "None"))
+                 "08/15/2027", "$1,000,000", "$2,000,000", "None", umbrella="$1,000,000",
+                 waiver=WAIVER))
     s.append(w9("V-106", "Riverbend Electrical Contractors Inc.", "S corporation", "EIN",
                 "00-0000106", SIG, "08/20/2026"))
     s.append(license_doc("V-106", "Riverbend Electrical Contractors Inc.", "Electrical Contractor",
                          "EC-000106", "TX", "01/31/2026", "01/31/2028"))
     # V-107 W-9 missing (COI and licence fine; Buildium's insurance date is stale)
     s.append(coi("V-107", "Bluepipe Drain & Sewer LLC", "CGL-00-1007", "06/30/2026", "06/30/2027",
-                 "$1,000,000", "$2,000,000", AI_OK))
+                 "$1,000,000", "$2,000,000", AI_OK, umbrella="$1,000,000"))
+    s.append(coi("V-107", "Bluepipe Drain & Sewer LLC", "CGL-00-0907", "06/30/2025", "06/30/2026",
+                 "$1,000,000", "$2,000,000", AI_OK, filename="coi_2025.pdf"))
     s.append(license_doc("V-107", "Bluepipe Drain & Sewer LLC", "Journeyman Plumber", "PL-000107",
                          "TX", "11/30/2025", "11/30/2027"))
     # V-108 licensed trade without a licence on file
     s.append(coi("V-108", "Coolbreeze Heating & Air LLC", "CGL-00-1008", "09/30/2026",
-                 "09/30/2027", "$1,000,000", "$2,000,000", AI_OK))
+                 "09/30/2027", "$1,000,000", "$2,000,000", AI_OK, umbrella="$2,000,000",
+                 waiver=WAIVER))
     s.append(w9("V-108", "Coolbreeze Heating & Air LLC", "LLC (partnership)", "EIN", "00-0000108",
                 SIG, "10/01/2026"))
     # V-109 COI is a scan with no text layer -> vision path, low confidence on expiry
@@ -211,8 +230,9 @@ def all_specs() -> List[DocSpec]:
                  "$1,000,000", "$2,000,000", AI_OK, filename="scan_0042.pdf", scanned=True,
                  conf={"insured_name": 0.91, "insurer": 0.88, "policy_type": 0.86,
                        "policy_number": 0.84, "effective_date": 0.83, "expiry_date": 0.58,
-                       "per_occurrence_limit": 0.87, "aggregate_limit": 0.85,
-                       "additional_insured": 0.82}))
+                       "per_occurrence_limit": 0.87, "aggregate_limit": 0.85, "auto_limit": 0.84,
+                       "umbrella_limit": 0.83, "workers_comp": 0.86,
+                       "waiver_of_subrogation": 0.81, "additional_insured": 0.82}))
     s.append(w9("V-109", "Fresh Start Cleaning Co.", "Individual / sole proprietor", "SSN",
                 "000-00-0109", SIG, "04/02/2026"))
     # ----------------------------------------------------------------- owners
@@ -261,6 +281,28 @@ def all_specs() -> List[DocSpec]:
     return s
 
 
+def inbox_specs() -> List[DocSpec]:
+    """Attachments of the synthetic replies in data/inbox/ (entity = message id)."""
+    return [
+        # Renewal from the vendor; starts nine days after the old one ended.
+        coi("M-301", "Northgate HVAC Services, Inc.", "CGL-00-1103", "11/10/2026", "11/10/2027",
+            "$1,000,000", "$2,000,000", AI_OK, umbrella="$2,000,000", waiver=WAIVER),
+        # Reissued by the broker: limits fixed, waiver still missing.
+        coi("M-302", "Greenway Grounds LLC", "CGL-00-1004", "05/01/2026", "04/30/2027",
+            "$1,000,000", "$2,000,000", AI_OK),
+        # A W-9 with a new tax ID from an address nobody has on file.
+        w9("M-303", "Bluepipe Drain & Sewer LLC", "LLC (single member)", "EIN", "00-0000777", SIG,
+           "11/11/2026"),
+        hoa_rules("M-304", "Willow Court HOA", "220 Willow Court, Anytown, TX 00000",
+                  "March 1, 2026"),
+        license_doc("M-306", "Coolbreeze Heating & Air LLC",
+                    "Air Conditioning and Refrigeration Contractor", "AC-000108", "TX",
+                    "08/31/2025", "08/31/2027", filename="scan_licence.pdf", scanned=True,
+                    conf={"license_number": 0.74, "expiry_date": 0.62, "trade": 0.85,
+                          "issue_date": 0.8}),
+    ]
+
+
 # --------------------------------------------------------------- rendering
 def _line(label: str, value: str) -> str:
     return "%s: %s" % (label, value)
@@ -295,7 +337,7 @@ def render(spec: DocSpec) -> bytes:
     return pdf.to_bytes()
 
 
-def fixture_for(spec: DocSpec, sha: str) -> dict:
+def fixture_for(spec: DocSpec, sha: str, folder: str = "docs") -> dict:
     fields = {}
     for label, value, field, conf in spec.rows:
         if not field:
@@ -308,7 +350,7 @@ def fixture_for(spec: DocSpec, sha: str) -> dict:
         fields[field] = {"value": value, "page": 1, "line": mask(line), "confidence": conf}
     return {
         "sha256": sha,
-        "source": "data/docs/" + spec.relpath,
+        "source": "data/%s/%s" % (folder, spec.relpath),
         "route": "vision" if spec.scanned else "text",
         "extractor": "fixture: generated from the synthetic spec (replace with --record)",
         "doc_type": spec.doc_type,
@@ -322,15 +364,15 @@ def build_all(repo_root: str) -> List[Tuple[str, str]]:
     out = []
     fixtures_dir = os.path.join(repo_root, "data", "fixtures")
     os.makedirs(fixtures_dir, exist_ok=True)
-    for spec in all_specs():
+    for folder, spec in [("docs", s) for s in all_specs()] + [("inbox", s) for s in inbox_specs()]:
         data = render(spec)
         sha = hashlib.sha256(data).hexdigest()
-        path = os.path.join(repo_root, "data", "docs", spec.entity, spec.filename)
+        path = os.path.join(repo_root, "data", folder, spec.entity, spec.filename)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as fh:
             fh.write(data)
         with open(os.path.join(fixtures_dir, sha + ".json"), "w") as fh:
-            json.dump(fixture_for(spec, sha), fh, indent=2, sort_keys=True)
+            json.dump(fixture_for(spec, sha, folder), fh, indent=2, sort_keys=True)
             fh.write("\n")
         out.append((spec.relpath, sha))
     return out

@@ -41,3 +41,13 @@ def coi(expiry="07/01/2027", limit="$1,000,000", name="Acme Electric LLC",
         ai="Sample Residential Management LLC", route="text", exp_conf=0.97):
     return make_ex("coi", route=route, insured_name=name, expiry_date=(expiry, exp_conf),
                    per_occurrence_limit=limit, additional_insured=ai)
+
+
+def open_desk(paths, store=None, as_of=AS_OF):
+    """The demo desk as plain data: (base, state)."""
+    from pmcompliance.pipeline import run_audit
+    from pmcompliance.store import Store
+    store = store or Store(paths.db)
+    run_audit(paths, store, as_of=as_of)
+    saved = store.desk()
+    return saved["base"], saved["state"]

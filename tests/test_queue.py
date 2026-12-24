@@ -21,6 +21,10 @@ def test_new_expiry_window_gets_a_new_reminder(paths):
     store = Store(paths.db)
     run_audit(paths, store, as_of=AS_OF)
     n = len(store.items())
+    for row in store.items("pending"):  # a second follow-up only comes after the first went out
+        if row["channel"] == "email":
+            store.decide(row["id"], "Jamie Reviewer")
+            store.send([row["id"]], paths.outbox)
     later = run_audit(paths, store, as_of=AS_OF.replace(day=20))  # owner follow-up period rolls
     assert any(store.get(i)["kind"] == "owner_followup" for i in later.new_items)
     assert len(store.items()) > n
@@ -40,7 +44,7 @@ def test_send_refuses_unapproved(paths):
 def test_approved_item_goes_to_outbox_once(paths):
     store = Store(paths.db)
     run_audit(paths, store, as_of=AS_OF)
-    item = next(r for r in store.items() if r["kind"] == "renewal_reminder")
+    item = next(r for r in store.items() if r["kind"] == "document_request")
     with pytest.raises(ValueError):
         store.decide(item["id"], "  ")
     store.decide(item["id"], "Jamie Reviewer")

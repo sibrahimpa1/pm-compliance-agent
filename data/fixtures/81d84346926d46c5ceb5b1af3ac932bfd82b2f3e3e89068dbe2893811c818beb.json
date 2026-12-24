@@ -1,0 +1,28 @@
+{
+  "doc_type": "hoa_rules",
+  "doc_type_confidence": 0.99,
+  "extractor": "fixture: generated from the synthetic spec (replace with --record)",
+  "fields": {
+    "effective_date": {
+      "confidence": 0.95,
+      "line": "Rules Revision Date: March 1, 2026",
+      "page": 1,
+      "value": "March 1, 2026"
+    },
+    "hoa_name": {
+      "confidence": 0.97,
+      "line": "Association: Willow Court HOA",
+      "page": 1,
+      "value": "Willow Court HOA"
+    },
+    "property_address": {
+      "confidence": 0.95,
+      "line": "Property: 220 Willow Court, Anytown, TX 00000",
+      "page": 1,
+      "value": "220 Willow Court, Anytown, TX 00000"
+    }
+  },
+  "route": "text",
+  "sha256": "81d84346926d46c5ceb5b1af3ac932bfd82b2f3e3e89068dbe2893811c818beb",
+  "source": "data/inbox/M-304/hoa_rules.pdf"
+}

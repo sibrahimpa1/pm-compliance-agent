@@ -24,7 +24,7 @@ import math
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from . import pii
 
@@ -33,7 +33,8 @@ DOC_TYPES = ["coi", "w9", "trade_license", "landlord_insurance", "management_agr
 
 FIELD_GUIDE = {
     "coi": "insured_name, insurer, policy_type, policy_number, effective_date, expiry_date, "
-           "per_occurrence_limit, aggregate_limit, additional_insured",
+           "per_occurrence_limit, aggregate_limit, auto_limit, umbrella_limit, "
+           "workers_comp, waiver_of_subrogation, additional_insured",
     "w9": "legal_name, tax_classification, tin_last4 (last 4 digits only), signature, signed_date",
     "trade_license": "licensee_name, trade, license_number, state, issue_date, expiry_date",
     "landlord_insurance": "insured_name, property_address, policy_type, policy_number, "
@@ -150,7 +151,7 @@ def _from_json(data: dict, path: str, sha: str, route: str, extractor: str) -> E
 
 
 def extract(path: str, fixtures_dir: str, mode: str = "offline", record: bool = False,
-            model: Optional[str] = None) -> Extraction:
+            model: Optional[str] = None, cache: Any = None) -> Extraction:
     sha = sha256_file(path)
     try:
         pages = read_pages(path)
@@ -160,8 +161,14 @@ def extract(path: str, fixtures_dir: str, mode: str = "offline", record: bool = 
     masked_pages = [pii.mask(p) for p in pages]
 
     if mode == "live":
+        # Each file is read by the model once; later audits reuse the stored answer.
+        key = "%s:%s" % (model or default_model(), sha)
+        data = cache.extraction(key) if cache is not None else None
         try:
-            data = _live_extract(path, masked_pages, route, model)
+            if data is None:
+                data = pii.mask_all(_live_extract(path, masked_pages, route, model))
+                if cache is not None:
+                    cache.save_extraction(key, data)
         except ConfigError:
             raise
         except Exception as exc:  # one failed call must not lose the rest of the audit

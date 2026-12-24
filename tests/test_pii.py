@@ -1,5 +1,8 @@
+import base64
 import glob
+import hashlib
 import os
+import re
 
 from conftest import AS_OF, ROOT
 from pmcompliance import pii, report, site
@@ -51,6 +54,24 @@ def test_site_is_self_contained(paths):
     run = run_audit(paths, store, as_of=AS_OF)
     index = open(site.write_site(run, store, os.path.join(paths.out, "site"))).read()
     assert "<script src" not in index and "<link" not in index
-    assert "http://" not in index and "https://" not in index
+    assert index.count("https://") == 1 and "https://github.com/sibrahimpa1/pm-compliance-agent" in index
+    assert "http://" not in index  # one link to the source, nothing loaded from anywhere
     assert "Demo on synthetic data. Not affiliated with Buildium" in index
-    assert "Demo: approvals here don" in index
+    assert "Nothing is sent." in index
+
+
+def test_site_runs_only_its_own_code(paths):
+    """The policy lists the hash of each inline script and style, so anything injected is refused."""
+    store = Store(paths.db)
+    run = run_audit(paths, store, as_of=AS_OF)
+    index = open(site.write_site(run, store, os.path.join(paths.out, "site")), encoding="utf-8").read()
+    policy = re.search(r'Content-Security-Policy" content="([^"]+)"', index).group(1)
+    assert "default-src 'none'" in policy and "unsafe" not in policy
+    code = re.findall(r"<script>(.*?)</script>", index, re.S) + re.findall(r"<style>(.*?)</style>", index.split("<body>")[0], re.S)
+    assert len(code) == 3
+    for part in code:
+        digest = base64.b64encode(hashlib.sha256(part.encode("utf-8")).digest()).decode()
+        assert "'sha256-%s'" % digest in policy
+    for name in ("app.js", "engine.js"):
+        source = site.asset(name)
+        assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", source)

@@ -1,0 +1,46 @@
+{
+  "doc_type": "trade_license",
+  "doc_type_confidence": 0.9,
+  "extractor": "fixture: generated from the synthetic spec (replace with --record)",
+  "fields": {
+    "expiry_date": {
+      "confidence": 0.62,
+      "line": "EXPIRES: 08/31/2027",
+      "page": 1,
+      "value": "08/31/2027"
+    },
+    "issue_date": {
+      "confidence": 0.8,
+      "line": "ISSUED: 08/31/2025",
+      "page": 1,
+      "value": "08/31/2025"
+    },
+    "license_number": {
+      "confidence": 0.74,
+      "line": "LICENSE NUMBER: AC-000108",
+      "page": 1,
+      "value": "AC-000108"
+    },
+    "licensee_name": {
+      "confidence": 0.98,
+      "line": "LICENSEE: COOLBREEZE HEATING & AIR LLC",
+      "page": 1,
+      "value": "Coolbreeze Heating & Air LLC"
+    },
+    "state": {
+      "confidence": 0.98,
+      "line": "ISSUING STATE: TX",
+      "page": 1,
+      "value": "TX"
+    },
+    "trade": {
+      "confidence": 0.85,
+      "line": "LICENSE TYPE: AIR CONDITIONING AND REFRIGERATION CONTRACTOR",
+      "page": 1,
+      "value": "Air Conditioning and Refrigeration Contractor"
+    }
+  },
+  "route": "vision",
+  "sha256": "e91b0f81dcb68675a2c31b2b372b0762018c8db3975de9a987c609fd572b41d3",
+  "source": "data/inbox/M-306/scan_licence.pdf"
+}
