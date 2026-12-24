@@ -119,7 +119,7 @@ def check_document(entity_id: str, entity_name: str, doc_type: str, ex: Extracti
     chk("Document type", ex.doc_type_confidence >= min_conf,
         "%s (%.2f)" % (doc_type, ex.doc_type_confidence),
         "document type uncertain (%.2f)" % ex.doc_type_confidence)
-    low, unverified, absent = [], [], []
+    low, unverified, absent, scanned = [], [], [], []
     for key in _key_fields(doc_type, spec):
         fld = ex.get(key)
         pretty = _PRETTY.get(key, key)
@@ -136,9 +136,13 @@ def check_document(entity_id: str, entity_name: str, doc_type: str, ex: Extracti
             low.append(key)
             via = " (read from a scan)" if ex.route == "vision" else ""
             reasons.append("low confidence %.2f on %s%s" % (fld.confidence, pretty, via))
+        elif fld.verified is None:
+            scanned.append(pretty)
         if fld.verified is False:
             unverified.append(key)
             reasons.append("%s quote not found in the document text" % pretty)
+    if scanned:  # the model's own confidence is not evidence that a scan says so
+        reasons.append("read from a scan; confirm " + ", ".join(scanned))
     f.checks.append(("Key fields present", not absent,
                      "all present" if not absent else "missing: " + ", ".join(absent)))
     f.checks.append(("Confidence >= %.2f" % min_conf, not low,
@@ -182,7 +186,8 @@ def check_document(entity_id: str, entity_name: str, doc_type: str, ex: Extracti
     ai = ex.get("additional_insured")
     if spec.get("additional_insured_required") and ai and ai.value.strip():
         mgmt = req["management_company"]
-        ok = names.normalize(mgmt) in names.normalize(ai.value) or \
+        wanted = names.normalize(mgmt)
+        ok = bool(wanted) and (" %s " % wanted) in (" %s " % names.normalize(ai.value)) or \
             names.similarity(ai.value, mgmt) >= req["name_match"]["accept"]
         chk("Management company is additional insured", ok, ai.value,
             "%s not named as additional insured" % mgmt)
@@ -195,6 +200,13 @@ def check_document(entity_id: str, entity_name: str, doc_type: str, ex: Extracti
     tin = ex.get("tin_last4")
     if spec.get("tin_required") and tin:
         chk("TIN present", len(tin.value) == 4, "ending %s" % tin.value, "TIN incomplete")
+
+    # In force yet? A renewal that starts next month does not cover today.
+    eff_field = ex.get("effective_date")
+    eff = parse_date(eff_field.value) if eff_field else None
+    if spec.get("expires") and eff is not None and eff > as_of:
+        chk("In force", False, "starts %s" % eff.isoformat(),
+            "not in force until %s" % eff.isoformat())
 
     # Expiry.
     status = "compliant"
@@ -227,13 +239,22 @@ def check_document(entity_id: str, entity_name: str, doc_type: str, ex: Extracti
     return f
 
 
-def _pick(extractions: List[Extraction]) -> Extraction:
-    """Several files of one type: prefer the one that expires last."""
+def _date_of(ex: Extraction, name: str) -> Optional[date]:
+    fld = ex.get(name)
+    return parse_date(fld.value) if fld else None
+
+
+def _pick(extractions: List[Extraction], as_of: date) -> Extraction:
+    """Several files of one type: the one in force on `as_of` that runs longest.
+
+    A renewal that has not started yet never hides a lapsed certificate: with
+    nothing in force, the latest one that already started is judged."""
     def key(ex: Extraction):
-        fld = ex.get("expiry_date")
-        d = parse_date(fld.value) if fld else None
-        return d or date.min
-    return sorted(extractions, key=key)[-1]
+        eff, exp = _date_of(ex, "effective_date"), _date_of(ex, "expiry_date")
+        started = eff is None or eff <= as_of
+        in_force = started and exp is not None and exp >= as_of
+        return (in_force, started, exp or date.min, ex.sha256)
+    return max(extractions, key=key)
 
 
 def evaluate(kind: str, entity_id: str, name: str, email: str, detail: str, required: List[str],
@@ -250,7 +271,7 @@ def evaluate(kind: str, entity_id: str, name: str, email: str, detail: str, requ
                                     ["%s not on file" % spec["label"]],
                                     blocks_dispatch=bool(spec.get("blocks_dispatch"))))
             continue
-        findings.append(check_document(entity_id, name, doc_type, _pick(by_type[doc_type]),
+        findings.append(check_document(entity_id, name, doc_type, _pick(by_type[doc_type], as_of),
                                        req, as_of))
     for ex in by_type.get("unknown", []):
         findings.append(Finding(entity_id, "unclassified", "Unclassified file", "needs_review",

@@ -14,6 +14,7 @@ import sys
 from datetime import date
 
 from . import report
+from .extract import ExtractionError
 from .pipeline import Paths, run_audit
 from .store import NotApproved, Store
 
@@ -62,13 +63,14 @@ def main(argv=None) -> int:
             store.decide(args.id, args.by, approve=args.cmd == "approve")
             print("#%d %sd by %s" % (args.id, args.cmd, args.by))
         elif args.cmd == "send":
+            store.recover_sends(paths.outbox)
             ids = [r["id"] for r in store.items("approved")] if args.all_approved else args.ids
             result = store.send(ids, paths.outbox)
             print("sent: %s  refused: %s" % (result["sent"], result["refused"]))
     except NotApproved as exc:
         print("refused: %s" % exc, file=sys.stderr)
         return 2
-    except (KeyError, ValueError) as exc:
+    except (KeyError, ValueError, ExtractionError) as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 1
     finally:

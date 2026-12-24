@@ -69,17 +69,7 @@ def site_data(run: AuditRun, store: Store) -> dict:
     data = {"as_of": run.as_of.isoformat(), "mode": run.mode, "vendors": vendors,
             "owners": owners, "queue": queue, "audit": audit, "skipped": run.skipped,
             "notes": run.notes}
-    return _mask_all(data)
-
-
-def _mask_all(obj: Any) -> Any:
-    if isinstance(obj, str):
-        return pii.mask(obj)
-    if isinstance(obj, list):
-        return [_mask_all(x) for x in obj]
-    if isinstance(obj, dict):
-        return {k: _mask_all(v) for k, v in obj.items()}
-    return obj
+    return pii.mask_all(data)
 
 
 def write_site(run: AuditRun, store: Store, site_dir: str) -> str:
@@ -88,8 +78,10 @@ def write_site(run: AuditRun, store: Store, site_dir: str) -> str:
     with open(os.path.join(site_dir, "data.json"), "w") as fh:
         json.dump(data, fh, indent=2, sort_keys=True)
         fh.write("\n")
-    embedded = json.dumps(data, sort_keys=True).replace("</", "<\\/")
-    page = TEMPLATE.replace("__DATA__", embedded).replace("__AS_OF__", data["as_of"])
+    embedded = json.dumps(data, sort_keys=True)
+    # "<" never appears inside the JSON block, so no value can close it or open a comment.
+    embedded = embedded.replace("<", "\\u003c").replace("\u2028", "\\u2028")
+    page = TEMPLATE.replace("__AS_OF__", data["as_of"]).replace("__DATA__", embedded)
     path = os.path.join(site_dir, "index.html")
     with open(path, "w") as fh:
         fh.write(page)

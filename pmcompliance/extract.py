@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -74,6 +75,10 @@ class ExtractionError(Exception):
     pass
 
 
+class ConfigError(ExtractionError):
+    """Live mode is not set up. Every document would fail, so the run stops."""
+
+
 def sha256_file(path: str) -> str:
     with open(path, "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
@@ -102,7 +107,26 @@ def _verify(fields: Dict[str, Field], masked_pages: List[str]) -> None:
             continue
         idx = f.page - 1
         haystack = masked_pages[idx] if 0 <= idx < len(masked_pages) else ""
-        f.verified = _norm(f.line) in _norm(haystack)
+        # The quote must be on the page AND contain the value it is quoted for;
+        # otherwise a real line could be cited for an invented amount.
+        f.verified = _norm(f.line) in _norm(haystack) and _norm(f.value) in _norm(f.line)
+
+
+def _confidence(raw: object) -> float:
+    """A finite number in 0..1. NaN compares false with everything, so it would
+    slip past a `confidence < minimum` check; anything unusable becomes 0."""
+    try:
+        n = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0.0
+    return n if math.isfinite(n) and 0.0 <= n <= 1.0 else 0.0
+
+
+def _page_no(raw: object) -> int:
+    try:
+        return max(1, int(raw))  # type: ignore[call-overload]
+    except (TypeError, ValueError, OverflowError):
+        return 1
 
 
 def _from_json(data: dict, path: str, sha: str, route: str, extractor: str) -> Extraction:
@@ -114,14 +138,14 @@ def _from_json(data: dict, path: str, sha: str, route: str, extractor: str) -> E
         value = str(f.get("value", "") or "")
         if name in ("tin_last4", "account_last4"):
             value = "".join(c for c in value if c.isdigit())[-4:]
-        fields[name] = Field(value=pii.mask(value), page=int(f.get("page", 1) or 1),
+        fields[name] = Field(value=pii.mask(value), page=_page_no(f.get("page", 1)),
                              line=pii.mask(str(f.get("line", "") or "")),
-                             confidence=float(f.get("confidence", 0.0) or 0.0))
+                             confidence=_confidence(f.get("confidence")))
     doc_type = data.get("doc_type", "unknown")
     if doc_type not in DOC_TYPES:
         doc_type = "unknown"
     return Extraction(path=path, sha256=sha, route=route, extractor=extractor, doc_type=doc_type,
-                      doc_type_confidence=float(data.get("doc_type_confidence", 0.0) or 0.0),
+                      doc_type_confidence=_confidence(data.get("doc_type_confidence")),
                       fields=fields)
 
 
@@ -131,12 +155,19 @@ def extract(path: str, fixtures_dir: str, mode: str = "offline", record: bool = 
     try:
         pages = read_pages(path)
     except Exception as exc:  # corrupt PDF: never crash the audit
-        return Extraction(path, sha, "text", "none", "unknown", 0.0, error="unreadable PDF: %s" % exc)
+        return Extraction(path, sha, "text", "none", "unknown", 0.0, error="unreadable PDF (%s)" % type(exc).__name__)
     route = choose_route(pages)
     masked_pages = [pii.mask(p) for p in pages]
 
     if mode == "live":
-        data = _live_extract(path, masked_pages, route, model)
+        try:
+            data = _live_extract(path, masked_pages, route, model)
+        except ConfigError:
+            raise
+        except Exception as exc:  # one failed call must not lose the rest of the audit
+            return Extraction(path, sha, route, "none", "unknown", 0.0,
+                              error="extraction failed (%s); re-run the audit"
+                                    % type(exc).__name__)
         extractor = "live:%s" % (model or default_model())
         if record:
             data = dict(data, sha256=sha, source=path, route=route, extractor="recorded " + extractor)
@@ -161,10 +192,14 @@ def extract(path: str, fixtures_dir: str, mode: str = "offline", record: bool = 
 
 
 def _write_fixture(fixtures_dir: str, sha: str, data: dict) -> None:
+    """Fixtures are committed to the repo, and a scan reaches the model unmasked,
+    so whatever the model quoted is masked here before it touches the disk."""
     os.makedirs(fixtures_dir, exist_ok=True)
-    with open(os.path.join(fixtures_dir, sha + ".json"), "w") as fh:
-        json.dump(data, fh, indent=2, sort_keys=True)
+    path = os.path.join(fixtures_dir, sha + ".json")
+    with open(path + ".tmp", "w") as fh:
+        json.dump(pii.mask_all(data), fh, indent=2, sort_keys=True)
         fh.write("\n")
+    os.replace(path + ".tmp", path)
 
 
 # ------------------------------------------------------------------ live mode
@@ -210,11 +245,11 @@ never try to reconstruct them."""
 
 def _live_extract(path: str, masked_pages: List[str], route: str, model: Optional[str]) -> dict:
     if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise ExtractionError("live mode needs ANTHROPIC_API_KEY; use offline mode instead")
+        raise ConfigError("live mode needs ANTHROPIC_API_KEY; use offline mode instead")
     try:
         import anthropic
     except ImportError as exc:
-        raise ExtractionError("live mode needs the anthropic package (pip install anthropic)") from exc
+        raise ConfigError("live mode needs the anthropic package (pip install anthropic)") from exc
 
     guide = "\n".join("- %s: %s" % (k, v) for k, v in FIELD_GUIDE.items())
     prompt = _PROMPT.format(types=", ".join(DOC_TYPES), guide=guide)
@@ -231,7 +266,7 @@ def _live_extract(path: str, masked_pages: List[str], route: str, model: Optiona
              "source": {"type": "base64", "media_type": "application/pdf", "data": b64}},
             {"type": "text", "text": prompt},
         ]
-    client = anthropic.Anthropic()
+    client = anthropic.Anthropic(timeout=90.0, max_retries=2)
     response = client.beta.messages.create(
         model=model or default_model(),
         max_tokens=4000,

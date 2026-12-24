@@ -482,21 +482,21 @@
       "detail": "renewal_reminder #2 via email to office@copperleaf.example.com",
       "entity_id": "V-102",
       "event": "sent",
-      "ts": "2026-11-13T09:17:30Z"
+      "ts": "2026-11-13T09:17:37Z"
     },
     {
       "actor": "Demo Reviewer",
       "detail": "owner_followup #12: Documents still needed for your onboarding (1)",
       "entity_id": "O-202",
       "event": "approved",
-      "ts": "2026-11-13T09:17:44Z"
+      "ts": "2026-11-13T09:17:51Z"
     },
     {
       "actor": "sender",
       "detail": "#3 is pending; only approved items can be sent",
       "entity_id": "V-103",
       "event": "send_refused",
-      "ts": "2026-11-13T09:17:51Z"
+      "ts": "2026-11-13T09:18:05Z"
     }
   ],
   "mode": "offline",
@@ -2504,7 +2504,7 @@
       "subject": "Trade licence needed"
     },
     {
-      "body": "Check the Certificate of Insurance against the original file and decide: accept, request a corrected copy, or pause dispatch.\nWhy flagged: low confidence 0.58 on expiry date (read from a scan)",
+      "body": "Check the Certificate of Insurance against the original file and decide: accept, request a corrected copy, or pause dispatch.\nWhy flagged: low confidence 0.58 on expiry date (read from a scan); read from a scan; confirm insured name, each-occurrence limit, additional insured",
       "channel": "internal",
       "created_at": "2026-11-13T09:08:10Z",
       "decided_by": null,
@@ -5129,7 +5129,8 @@
           "file": "docs/V-109/scan_0042.pdf",
           "label": "Certificate of Insurance",
           "reasons": [
-            "low confidence 0.58 on expiry date (read from a scan)"
+            "low confidence 0.58 on expiry date (read from a scan)",
+            "read from a scan; confirm insured name, each-occurrence limit, additional insured"
           ],
           "route": "vision",
           "status": "needs_review"

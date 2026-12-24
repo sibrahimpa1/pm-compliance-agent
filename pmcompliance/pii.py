@@ -3,16 +3,18 @@ stored, logged, rendered or sent to a model. Only the last 4 digits survive."""
 from __future__ import annotations
 
 import re
-from typing import List, Tuple
+from typing import Any, List, Tuple
 
 # EIN 00-0000000, SSN/ITIN 000-00-0000, or 9 digits right after a TIN label.
 _TIN_PATTERNS = [
     re.compile(r"(?<![\d-])\d{2}-\d{7}(?![\d-])"),
     re.compile(r"(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])"),
-    re.compile(r"(?i)(?<=TIN: )\d{9}\b|(?<=EIN: )\d{9}\b|(?<=SSN: )\d{9}\b"),
+    # Labelled, in any spacing: "SSN 000 00 0456", "TIN (EIN): 000000123", "EIN# 00 0000123".
+    re.compile(r"(?i)\b(?:TIN|EIN|SSN|ITIN|Tax(?:payer)?\s*ID(?:entification)?(?:\s*(?:number|no\.?))?)"
+               r"\b[^0-9\n]{0,12}(?:\d[ -]?){8}\d(?![\d])"),
 ]
 # Bank account / routing numbers that follow a label.
-_ACCOUNT = re.compile(r"(?i)((?:account|routing)\s*(?:number|no\.?|#)?\s*:\s*)(\d[\d -]{3,20}\d)")
+_ACCOUNT = re.compile(r"(?i)(\b(?:account|acct\.?|routing|iban|aba)\s*(?:number|no\.?|#)?\s*[:#]?\s*)(\d[\d -]{3,20}\d)")
 
 
 def _mask_digits(s: str, keep: int = 4) -> str:
@@ -36,6 +38,17 @@ def mask(text: str) -> str:
         text = pat.sub(lambda m: _mask_digits(m.group(0)), text)
     text = _ACCOUNT.sub(lambda m: m.group(1) + _mask_digits(m.group(2)), text)
     return text
+
+
+def mask_all(obj: Any) -> Any:
+    """`mask` applied to every string (keys excluded) in a JSON-like value."""
+    if isinstance(obj, str):
+        return mask(obj)
+    if isinstance(obj, (list, tuple)):
+        return [mask_all(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: mask_all(v) for k, v in obj.items()}
+    return obj
 
 
 def redact_for_model(text: str) -> Tuple[str, List[str]]:

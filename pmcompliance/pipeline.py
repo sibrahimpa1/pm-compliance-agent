@@ -1,8 +1,8 @@
 """The audit pipeline: directory -> documents -> extraction -> checks -> queue."""
 from __future__ import annotations
 
-import glob
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional, Tuple
@@ -24,6 +24,7 @@ def _root() -> str:
 
 
 REPO_ROOT = _root()
+ENTITY_ID = re.compile(r"\A[VO]-\d{1,12}\Z")
 
 
 @dataclass
@@ -69,8 +70,19 @@ class AuditRun:
 
 
 def documents_for(paths: Paths, entity_id: str) -> List[str]:
-    """Files attached to the entity (in Buildium: the vendor/owner Files tab)."""
-    return sorted(glob.glob(os.path.join(paths.docs, entity_id, "*.pdf")))
+    """Files attached to the entity (in Buildium: the vendor/owner Files tab).
+
+    The id comes from an API response or a CSV, so it is checked before it is
+    used in a path, and links that lead out of the documents folder are ignored."""
+    if not ENTITY_ID.match(entity_id):
+        raise ValueError("invalid entity id %r" % entity_id)
+    folder = os.path.join(paths.docs, entity_id)
+    if not os.path.isdir(folder):
+        return []
+    root = os.path.realpath(paths.docs) + os.sep
+    found = [os.path.join(folder, n) for n in sorted(os.listdir(folder))
+             if n.lower().endswith(".pdf")]
+    return [p for p in found if os.path.isfile(p) and os.path.realpath(p).startswith(root)]
 
 
 def run_audit(paths: Paths, store: Store, as_of: Optional[date] = None, mode: str = "offline",
