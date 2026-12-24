@@ -4,7 +4,7 @@ A work queue for property managers: it reads vendor and owner documents, decides
 
 **Live demo:** https://sibrahimpa1.github.io/pm-compliance-agent/ (synthetic data, runs in the browser, nothing is sent)
 
-![Overview with the deadline calendar, jobs ready to release and what needs a person](docs/screenshots/overview.png)
+![Overview with the deadline calendar, the jobs a plan would clear and what needs a person](docs/screenshots/overview.png)
 
 | Work | Dispatch |
 | --- | --- |
@@ -12,11 +12,14 @@ A work queue for property managers: it reads vendor and owner documents, decides
 | **Properties** | **Vendors** |
 | ![A card for each property](docs/screenshots/properties.png) | ![Requirements met by each vendor](docs/screenshots/vendors.png) |
 
+![A plan that clears five of nine jobs on hold in four steps](docs/screenshots/plan.png)
+
 ## What it does
 
 - **Documents.** Reads certificates of insurance, W-9s, trade licences and owner files. Each value keeps the page and line it came from. Scans and doubtful values go to a person, shown beside the page.
 - **Rules.** Requirements by trade, property type, HOA and job value, in versions with a start date. Before publishing a new version you see which booked jobs it would hold or clear.
 - **Dispatch.** A job is judged by the rules in force when it starts, and by cover on every day of the work. Limits, umbrella, additional insured, waiver, name and licence are all checked. A manager can override a hold for up to 72 hours with a reason; it ends early if a new gap appears.
+- **Clear the week.** One plan for the jobs on hold: which replies to file and which jobs to give to a vendor who is already cleared, with the jobs and value each step frees. Untick a step and the result updates. The plan never checks a document, accepts bank details or overrides a rule; those jobs are listed for a person.
 - **Reminders.** One step at a time, ending with a call. They stop while a reply is unread, and an approved message returns to the queue if what it asks for has changed.
 - **Replies.** Matched to the request by reference, sender and the name on the document. Tax or bank details from an unknown address need a phone call before they can be filed.
 - **Audit pack.** One ZIP per property with decisions, overrides, days without cover, the log and the certificates, all hashed. Tax and bank forms are listed but left out.
@@ -59,6 +62,7 @@ documents, uploads, inbox ─┴─ extract ─ check against the page ─ facts
 - The Buildium adapter reads sample responses, and the fields listed in `API_GAPS` are assumptions to confirm against a real account.
 - Sending writes to a local outbox file. Connect a mail provider there. The inbox is read from a folder.
 - A new vendor for a job is recorded on the desk only. Enter it in Buildium too. If Buildium then names a different vendor for a released job, the release is taken back.
+- The plan knows which vendors have other jobs here that day, not their real calendars.
 - The sample extractions come from the same source as the synthetic PDFs, so offline runs say nothing about model accuracy.
 - In live mode a scan is sent to the model as an image, unmasked.
 - One company per database.

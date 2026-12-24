@@ -118,6 +118,7 @@ def test_an_unassigned_job_is_held_and_can_be_given_to_anyone(paths):
     assert desk.decisions(base, state, CTX)["W-900"]["state"] == "clear"
     state["assigned"].clear()
     assert "V-101" in desk.alternatives(base, state, CTX, job)
+    assert not [s for s in desk.plan(base, state, CTX)["steps"] if s["id"] == "W-900"]
     desk.pack_files(base, desk.pack_model(base, state, CTX, job["property_id"]))
     desk.sync(base, state, CTX)
 

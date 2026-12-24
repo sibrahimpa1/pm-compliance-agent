@@ -339,6 +339,10 @@ function releaseMany(ids, after) {
   return run("release", {job_ids: ids}, r => plural(r.released.length, "job") + " released", async r => { for (const j of r.released) await run("recall", {job_id: j}); toast("Recalled"); }, after);
 }
 function hero(jobs) {
+  const p = E.plan(base, state, ctx), gone = p.before.filter(j => !p.after.includes(j));
+  if (gone.length) return h("section", {class: "card hero"}, badge("", "Clear the week", "calendar-check"), h("h2", {}, gone.length + " of " + plural(p.before.length, "held job") + " can go"),
+    h("p", {class: "muted"}, "In " + plural(p.steps.length, "step") + ", without an override"), h("div", {class: "big"}, usd(gone.reduce((a, j) => a + E.byId(base.jobs, j).value, 0))),
+    h("a", {class: "btn", href: "#plan"}, "See the plan", icon("arrow-right")));
   const ready = jobs.filter(j => { const s = standing(j); return !s.rel && s.key !== "held"; }), worth = ready.reduce((a, j) => a + j.value, 0);
   if (!ready.length) return h("section", {class: "card hero"}, badge("", "Dispatch", "truck"), h("h2", {}, "Every clear job is out"), h("p", {class: "muted"}, plural(jobs.length, "job") + " booked"),
     h("a", {class: "btn", href: "#dispatch", css: {marginTop: "18px"}}, "Open dispatch", icon("arrow-right")));
@@ -363,6 +367,58 @@ function viewOverview() {
         items.length > 0 && h("a", {class: "btn sm end", href: "#work"}, "All " + items.length)))),
     h("div", {class: "grid g-side keep"}, coverChart(), vendorDonut(views)),
     needs.length > 0 && h("div", {class: "grid g3"}, needs.map(propertyCard)));
+}
+// ------------------------------------------------------------------ clear the week
+const stepKey = s => s.kind + s.id + s.entity_id;
+function viewPlan() {
+  const p = E.plan(base, state, ctx), jobs = Object.fromEntries(bookedJobs().map(j => [j.id, j])), value = ids => ids.reduce((a, j) => a + jobs[j].value, 0);
+  const head = h("header", {class: "head"}, h("div", {class: "grow"}, crumb("#overview", "Overview"), h("h1", {class: "title", tabindex: "-1"}, "Clear the week")));
+  const jobRow = (id, sub, end, href) => h("a", {href}, h("span", {class: "txt"}, h("b", {}, jobs[id].title), h("span", {class: "sub"}, sub)), end, icon("chevron-right"));
+  const left = p.left.length > 0 && flush("inbox", "Needs a person", h("div", {class: "items"}, p.left.map(x => {
+    const open = x.next === "check" ? state.queue.some(r => r.status === "pending" && r.payload.doc_id === x.ref) : x.next === "read", j = jobs[x.job_id];
+    return h("a", {href: open ? "#work/" + x.ref : "#dispatch/" + x.job_id}, tile({check: "file-text", read: "mail"}[x.next] || "clock", x.next === "wait" ? "" : "warn"),
+      h("span", {class: "txt"}, h("b", {}, j.title), h("span", {class: "sub"}, {check: "Check a document from ", read: "Read a reply from ", wait: "Waiting on "}[x.next] + vendorName(j.vendor_id)), h("span", {class: "sub"}, shortDay(j.start) + ", " + usd(j.value))), icon("chevron-right"));
+  })));
+  if (!p.steps.length) {
+    const ready = Object.values(jobs).filter(j => { const s = standing(j); return !s.rel && s.key !== "held"; });
+    return h("div", {class: "page"}, head, h("div", {class: "grid " + (left ? "g-side" : "")}, h("section", {class: "card"}, h("div", {class: "empty"}, tile("circle-check", "good"), h("h2", {}, p.before.length ? "The rest needs a person" : "No job is on hold"),
+      ready.length > 0 && (can(1) ? button([icon("send"), "Release " + plural(ready.length, "clear job")], () => releaseMany(ready.map(j => j.id)), {class: "primary"}) : h("a", {class: "btn", href: "#dispatch"}, "Open dispatch")))), left));
+  }
+  const top = h("section", {class: "card hero planbar", "aria-live": "polite"}), rows = {}, on = s => !ui.off.includes(stepKey(s));
+  const live = () => {
+    const picked = p.steps.filter(on), held = E.tryPlan(base, state, ctx, picked), gone = p.before.filter(j => !held.includes(j));
+    // a new vendor can depend on a reply above it: a step that would not free its job is not taken
+    const works = picked.filter(s => s.clears.some(j => gone.includes(j)));
+    p.steps.forEach(s => { rows[stepKey(s)].className = on(s) ? works.includes(s) ? "" : "idle" : "off"; });
+    const was = works.map(s => Object.assign({from: s.kind === "assign" ? jobs[s.id].vendor_id : null}, s));
+    top.replaceChildren(h("div", {class: "fromto"}, h("div", {}, h("b", {}, String(p.before.length)), "on hold now"), icon("arrow-right"), h("div", {}, h("b", {}, String(held.length)), "after the plan")),
+      h("div", {class: "grow"}, h("div", {class: "big"}, usd(value(gone))), h("p", {class: "muted"}, gone.length ? "of work can go ahead" : "No step is chosen"), h("div", {class: "lights", "aria-hidden": "true"}, p.before.slice().sort((a, b) => gone.includes(b) - gone.includes(a)).map(j => h("i", {class: gone.includes(j) ? "on" : ""})))),
+      can(1) && button(["Take " + plural(works.length, "step"), icon("arrow-right")], () => run("clear_week", {steps: works.map(s => ({kind: s.kind, id: s.id, entity_id: s.entity_id}))}, plural(gone.length, "job") + " cleared", () => undoPlan(was), () => { ui.off = []; }), {disabled: !works.length}));
+  };
+  const row = s => {
+    const file = s.kind === "file", job = !file && jobs[s.id], m = file && E.byId(base.inbox, s.id), id = "step-" + s.id;
+    const li = h("li", {}, can(1) && h("input", {type: "checkbox", id, checked: on(s), "aria-label": file ? "File the reply from " + E.nameOf(base, s.entity_id) : "Give " + job.title + " to " + E.nameOf(base, s.entity_id), onchange: e => { ui.off = ui.off.filter(k => k !== stepKey(s)); if (!e.target.checked) ui.off.push(stepKey(s)); live(); }}),
+      tile(file ? "mail" : "repeat"), h("div", {class: "txt"}, h("b", {}, file ? "File the reply from " + E.nameOf(base, s.entity_id) : "Give " + job.title + " to " + E.nameOf(base, s.entity_id)),
+        h("span", {class: "sub"}, file ? base.docs.filter(d => d.message_id === m.id).map(d => E.DOC_LABEL[d.doc_type]).join(", ") + ", received " + shortDay(m.received.slice(0, 10)) : "Instead of " + E.nameOf(base, job.vendor_id) + (s.busy ? ", with " + plural(s.busy, "other job") + " that day" : ", free that day")),
+        !file && h("span", {class: "why sub warn"}, "Needs the reply above"),
+        file && h("div", {class: "frees"}, s.clears.map(j => h("a", {href: "#dispatch/" + j}, h("span", {}, jobs[j].title), h("span", {class: "sub"}, shortDay(jobs[j].start) + ", " + usd(jobs[j].value)))))),
+      !file && h("span", {class: "worth"}, h("b", {}, usd(job.value)), h("span", {class: "sub"}, shortDay(job.start))),
+      h("a", {class: "btn sm", href: file ? "#work/" + s.id : "#dispatch/" + s.id}, "Open"));
+    rows[stepKey(s)] = li;
+    return li;
+  };
+  const files = p.steps.filter(s => s.kind === "file"), moves = p.steps.filter(s => s.kind === "assign");
+  const part = (ic, title, list) => list.length > 0 && flush(ic, title, h("ol", {class: "plan"}, list.map(row)), h("span", {class: "end"}, badge("", plural(list.length, "step"))));
+  const page = h("div", {class: "page"}, head, top, h("div", {class: "grid " + (left ? "g-side" : "")}, h("div", {class: "stack", css: {gap: "20px"}}, part("mail", "File what already arrived", files), part("repeat", "Give to a cleared vendor", moves)), left));
+  live();
+  return page;
+}
+async function undoPlan(steps) {
+  for (const s of steps.slice().reverse()) {
+    const back = s.kind === "file" ? await run("reopen_reply", {message_id: s.id}) : await run("reassign", {job_id: s.id, vendor_id: s.from});
+    if (!back) return;
+  }
+  toast("Plan taken back");
 }
 function pickFew(items) { // the ones that move a job first
   const weight = i => i.tag ? {good: 0, bad: 1, warn: 2}[i.tag[0]] : 3;
@@ -1051,7 +1107,7 @@ function viewActivity(tab) {
 
 // ------------------------------------------------------------------ frame
 const VIEWS = {overview: ["Overview", viewOverview, "layout-dashboard"], work: ["Work", viewWork, "inbox"], dispatch: ["Dispatch", viewDispatch, "truck"], vendors: ["Vendors", viewVendors, "hard-hat"],
-  properties: ["Properties", viewProperties, "building-2"], rules: ["Rules", viewRules, "list-checks"], activity: ["Activity", viewActivity, "history"]};
+  properties: ["Properties", viewProperties, "building-2"], rules: ["Rules", viewRules, "list-checks"], activity: ["Activity", viewActivity, "history"], plan: ["Clear the week", viewPlan]};
 const OLD = {"": "overview", dashboard: "overview", queue: "work", how: "overview"};
 function route() {
   let hash = location.hash.slice(1);

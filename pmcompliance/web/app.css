@@ -532,4 +532,30 @@ body.out #main{display:flow-root}
 @media(max-width:1240px) and (min-width:901px){.g-side.keep{grid-template-columns:minmax(0,1fr) 308px}.donut{gap:14px}.donut .ring{width:116px;height:116px}.prop .next .sub{display:none}}
 @media(max-width:1100px) and (min-width:901px){.pair:has(>:nth-child(3))>:nth-child(2){grid-row:span 2}.g-side>.pair:has(>:nth-child(3))>.hero{align-self:start}}
 
+/* clear the week */
+.planbar{display:flex;align-items:center;gap:32px;flex-wrap:wrap}
+.planbar .grow{flex:1;min-width:220px}
+.planbar .big{margin:0}
+.planbar p{margin:2px 0 0}
+.fromto{display:flex;align-items:center;gap:18px}
+.fromto>div{display:grid;font-size:14px}
+.fromto b{font-size:44px;line-height:1.05;letter-spacing:-.03em}
+.lights{display:flex;gap:5px;margin-top:12px;max-width:360px}
+.lights i{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.28);transition:background .25s}
+.lights i.on{background:#fff}
+.plan{list-style:none;margin:0;padding:0}
+.plan li{display:flex;align-items:flex-start;gap:14px;padding:16px 20px;border-top:1px solid var(--line);}
+.plan li>input{margin-top:11px;flex:none}
+.plan .txt{flex:1;min-width:0}
+.plan .sub{display:block}
+.plan li.off .tile,.plan li.idle .tile,.plan li.off .frees a,.plan li.idle .frees a{background:rgb(18 40 24/.05);color:var(--muted)}
+.plan li.off b,.plan li.idle b{color:var(--muted)}
+.plan .why{display:none;color:var(--warn)}.plan li.idle .why{display:block}
+.worth{text-align:right;flex:none}
+.frees{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.frees a{display:grid;padding:8px 12px;border-radius:12px;background:#eef6e6;color:inherit;text-decoration:none;font-weight:600;font-size:14px}
+.frees a:hover{background:#e2efd5}
+.frees .sub{font-weight:400}
 [aria-invalid=true]{border-color:#c92b4e}
+@media (prefers-reduced-motion:reduce){.lights i{transition:none}}
+@media (max-width:640px){.planbar{gap:20px}.planbar>.btn{width:100%;justify-content:center}.plan li{gap:10px;padding:14px}.plan li>.btn{display:none}}

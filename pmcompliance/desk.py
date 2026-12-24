@@ -49,7 +49,7 @@ COMMANDS = {
     "review_doc": 1, "reject_doc": 1, "reopen_doc": 1, "file_reply": 1, "dismiss_reply": 1,
     "reopen_reply": 1, "release": 1, "recall": 1, "reassign": 1, "approve": 1, "skip": 1,
     "reopen_draft": 1, "snooze": 1, "override": 2, "revoke_override": 2, "publish_rules": 2,
-    "advance": 1,
+    "advance": 1, "clear_week": 1,
 }
 # Anyone can have an address here, so sharing one says nothing about who wrote.
 SHARED_MAIL = ("gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
@@ -869,6 +869,82 @@ def preview(base: dict, state: dict, ctx: dict, changes: dict) -> dict:
             "holds": [j for j in before if before[j]["state"] != "held" and after[j]["state"] == "held"]}
 
 
+# --------------------------------------------------------------------- clear the week
+def _held(base: dict, state: dict, ctx: dict) -> List[str]:
+    found = decisions(base, state, ctx)
+    return [j for j in found if found[j]["state"] == "held" and j not in state["released"]]
+
+
+def _with_step(state: dict, step: dict) -> dict:
+    if step["kind"] == "file":
+        return dict(state, replies=dict(state["replies"], **{
+            step["id"]: {"status": "filed", "entity_id": step["entity_id"]}}))
+    return dict(state, assigned=dict(state["assigned"], **{step["id"]: step["entity_id"]}))
+
+
+def _sure(match: dict) -> bool:
+    return match["level"] in ("high", "medium") and "verify_by_phone" not in match["warnings"]
+
+
+def plan(base: dict, state: dict, ctx: dict) -> dict:
+    """The shortest safe way from the jobs on hold to jobs that can go: replies to file first, because
+    the vendor stays, then cleared vendors of the same trade. Nothing here checks a document, accepts
+    bank details or overrides a rule: those jobs are listed in `left` with what they wait for."""
+    before = _held(base, state, ctx)
+    value = {j["id"]: j["value"] for j in base["jobs"]}
+    trial, held, steps = state, before, []
+    waiting = []
+    for m in open_replies(base, state, ctx):
+        match = match_reply(base, state, ctx, m)
+        if _sure(match):
+            waiting.append({"kind": "file", "id": m["id"], "entity_id": match["entity_id"]})
+    while waiting:
+        best = None
+        for step in waiting:
+            after = _held(base, _with_step(trial, step), ctx)
+            clears = [j for j in held if j not in after]
+            if clears and not [j for j in after if j not in held]:
+                rank = (len(clears), sum(value[j] for j in clears))
+                if best is None or rank > best[0]:
+                    best = (rank, step, clears, after)
+        if best is None:
+            break
+        waiting = [w for w in waiting if w is not best[1]]
+        steps.append(dict(best[1], clears=best[2]))
+        trial, held = _with_step(trial, best[1]), best[3]
+    jobs = {j["id"]: j for j in open_jobs(base, state, ctx["today"])}
+    for jid in sorted(held, key=lambda j: (jobs[j]["start"], j)):
+        job = jobs[jid]
+        if by_id(base["vendors"], job["vendor_id"]) is None:
+            continue  # nobody knows the trade, so a person chooses
+        booked = [j for j in open_jobs(base, trial, ctx["today"])
+                  if j["id"] != jid and j["start"] <= job["end"] and j["end"] >= job["start"]]
+        choice = sorted((sum(j["vendor_id"] == v for j in booked), v)
+                        for v in alternatives(base, trial, ctx, job))
+        if choice:
+            step = {"kind": "assign", "id": jid, "entity_id": choice[0][1], "clears": [jid], "busy": choice[0][0]}
+            steps.append(step)
+            trial = _with_step(trial, step)
+    after = _held(base, trial, ctx)
+    left = []
+    for jid in after:
+        job = jobs[jid]
+        gaps = decide(base, trial, ctx, job)["gaps"]
+        docs = [g["doc_id"] for g in gaps if g["code"] == "unconfirmed"]
+        mail = [m["id"] for m in open_replies(base, trial, ctx)
+                if match_reply(base, state, ctx, m)["entity_id"] == job["vendor_id"]]
+        kind = "check" if docs else "read" if mail else "wait"
+        left.append({"job_id": jid, "next": kind, "ref": (docs or mail or [None])[0]})
+    return {"steps": steps, "before": before, "after": after, "left": left}
+
+
+def try_plan(base: dict, state: dict, ctx: dict, steps: List[dict]) -> List[str]:
+    """The jobs still on hold when only these steps are taken."""
+    for step in steps:
+        state = _with_step(state, step)
+    return _held(base, state, ctx)
+
+
 # ------------------------------------------------------------------------ commands
 def _text(p: dict, key: str, most: int, least: int = 0) -> str:
     v = p.get(key, "")
@@ -1159,6 +1235,37 @@ def apply(base: dict, state: dict, ctx: dict, user: dict, name: str, p: dict) ->
             "umbrella_tops_up": p.get("umbrella_tops_up") is not False, "rules": rules}]
         log("rules_published", "rules", "v%d from %s: %s" % (latest + 1, eff, note))
         result = {"version": latest + 1}
+
+    elif name == "clear_week":
+        steps = p.get("steps")
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 200 or any(
+                not isinstance(s, dict) or s.get("kind") not in ("file", "assign") for s in steps):
+            raise Refused("invalid", "Choose at least one step")
+        moved = Refused("conflict", "The desk changed in the meantime. Check the plan again")
+        for s in sorted(steps, key=lambda s: s["kind"] != "file"):  # filed cover can clear the next vendor
+            if s["kind"] == "file":
+                m = _find(base["inbox"], s.get("id"), "message")
+                match = match_reply(base, state, ctx, m)
+                if m["id"] in state["replies"] or not _sure(match) or match["entity_id"] != s.get("entity_id"):
+                    raise moved
+                state["replies"][m["id"]] = {"status": "filed", "entity_id": match["entity_id"], "by": who,
+                                             "at": now, "phone_verified": False}
+                log("reply_filed", match["entity_id"], "%s from %s" % (m["subject"], m["from"]))
+            else:
+                job = _find(base["jobs"], s.get("id"), "job")
+                view = job_view(base, state, job)
+                target = _find(base["vendors"], s.get("entity_id"), "vendor")
+                current = by_id(base["vendors"], view["vendor_id"])
+                if job["done"] or job["end"] < today or job["id"] in state["released"] or current is None \
+                        or decide(base, state, ctx, view)["state"] != "held" \
+                        or target["id"] not in alternatives(base, state, ctx, view):
+                    raise moved
+                if target["id"] == job["vendor_id"]:
+                    state["assigned"].pop(job["id"], None)
+                else:
+                    state["assigned"][job["id"]] = target["id"]
+                log("reassigned", job["id"], "%s to %s" % (job["title"], target["name"]))
+        result = {"held": _held(base, state, ctx)}
 
     elif name == "advance":
         if not state["clock"]:

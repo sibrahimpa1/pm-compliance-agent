@@ -38,6 +38,7 @@ def _parser() -> argparse.ArgumentParser:
     a.add_argument("--record", action="store_true", help="with --live: save results as fixtures")
     a.add_argument("--api-down", action="store_true", help="simulate the Buildium API failing")
     sub.add_parser("jobs", help="dispatch decision for every booked job")
+    sub.add_parser("plan", help="steps that would get jobs on hold moving")
     d = sub.add_parser("do", help="run one desk command, e.g. release '{\"job_ids\": [\"W-511\"]}'")
     d.add_argument("name", choices=sorted(desk.COMMANDS))
     d.add_argument("payload")
@@ -121,7 +122,7 @@ def main(argv=None) -> int:
             with open(out, "w", encoding="utf-8") as fh:
                 fh.write(report.render(run, store))
             print("report: %s" % out)
-        elif args.cmd in ("jobs", "impact"):
+        elif args.cmd in ("jobs", "impact", "plan"):
             saved = store.desk()
             if saved is None:
                 raise ValueError("run the audit first")
@@ -133,6 +134,12 @@ def main(argv=None) -> int:
                     print("%-6s %s  %-9s %-30s %s" % (
                         j["id"], j["start"], desk.STATE_LABEL[v["state"]], desk.name_of(base, j["vendor_id"]),
                         "; ".join(desk.gap_text(g) for g in v["gaps"])))
+            elif args.cmd == "plan":
+                found = desk.plan(base, state, ctx)
+                for s in found["steps"]:
+                    print("%-6s %s %s  clears %s" % (s["kind"], s["id"], desk.name_of(base, s["entity_id"]),
+                                                    ", ".join(s["clears"])))
+                print("on hold: %d now, %d after" % (len(found["before"]), len(found["after"])))
             else:
                 with open(args.rules, encoding="utf-8") as fh:
                     rules = desk.check_rules(base, json.load(fh))

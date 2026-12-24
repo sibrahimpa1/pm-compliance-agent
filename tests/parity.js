@@ -26,6 +26,7 @@ process.stdin.on("data", c => { text += c; }).on("end", () => {
     packs: base.properties.map(p => E.packFiles(base, E.packModel(base, state, ctx, p.id))),
     impacts: job.impacts.map(i => E.rulesImpact(base, state, ctx, i.rules, i.tops_up, i.from)),
     previews: base.inbox.map(m => E.preview(base, state, ctx, {replies: {[m.id]: {status: "filed", entity_id: E.matchReply(base, state, ctx, m).entity_id}}})),
+    plan: E.plan(base, state, ctx), tried: E.tryPlan(base, state, ctx, E.plan(base, state, ctx).steps.slice(1)),
     masks: job.masks.map(E.mask), cells: job.cells.map(E.csvCell), money: job.money.map(E.money)
   };
   process.stdout.write(JSON.stringify({steps: out, views}));

@@ -64,6 +64,8 @@ def python_views(base, state, impacts):
                     for i in impacts],
         "previews": [desk.preview(base, state, ctx, {"replies": {m["id"]: {
             "status": "filed", "entity_id": f["entity_id"]}}}) for m, f in zip(base["inbox"], matches)],
+        "plan": desk.plan(base, state, ctx),
+        "tried": desk.try_plan(base, state, ctx, desk.plan(base, state, ctx)["steps"][1:]),
         "masks": [pii.mask(t) for t in MASKS], "cells": [desk.csv_cell(c) for c in CELLS],
         "money": [desk.money(n) for n in (None, 0, 950, 500000, 1000000, 1500000, 1250000, 14200)],
     }
@@ -185,6 +187,10 @@ def _random_step(rng, base, state):
         p = {"base_version": pick([state["rulesets"][-1]["version"]], [1]), "rules": stricter(state),
              "effective_from": pick([state["clock"], desk.add_days(state["clock"], 9)], ["2020-01-01"]),
              "umbrella_tops_up": rng.random() < 0.5, "note": "Reviewed with the broker"}
+    elif name == "clear_week":
+        steps = desk.plan(base, state, ctx)["steps"]
+        p = {"steps": pick([steps, steps[:1], steps[1:]], [[], [{"kind": "file", "id": "M-303", "entity_id": "V-107"}],
+                                                          [{"kind": "assign", "id": "W-511", "entity_id": "V-101"}]])}
     elif name == "advance":
         p = {"days": pick([1, 3, 4], [0, 61])}
     return {"user": rng.choice([MANAGER] * 6 + [COORD, VIEWER]), "name": name, "payload": p,

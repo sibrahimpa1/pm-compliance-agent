@@ -29,7 +29,7 @@ var FIELDS = {
 var ROLES = {viewer: 0, coordinator: 1, manager: 2};
 var COMMANDS = {review_doc: 1, reject_doc: 1, reopen_doc: 1, file_reply: 1, dismiss_reply: 1, reopen_reply: 1,
   release: 1, recall: 1, reassign: 1, approve: 1, skip: 1, reopen_draft: 1, snooze: 1, override: 2,
-  revoke_override: 2, publish_rules: 2, advance: 1};
+  revoke_override: 2, publish_rules: 2, advance: 1, clear_week: 1};
 var SENSITIVE = ["w9", "direct_deposit"];
 var MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 E.MONEY = MONEY; E.KEYS = KEYS; E.LABEL = LABEL; E.DOC_LABEL = DOC_LABEL; E.FIELDS = FIELDS;
@@ -681,6 +681,72 @@ function preview(base, state, ctx, changed) {
 }
 E.decisions = decisions; E.rulesImpact = rulesImpact; E.preview = preview;
 
+// ---- clear the week
+function heldJobs(base, state, ctx) {
+  var found = decisions(base, state, ctx);
+  return Object.keys(found).filter(function (j) { return found[j].state === "held" && !has(state.released, j); });
+}
+function withStep(state, step) {
+  var out = copy(state), one = {};
+  one[step.id] = step.kind === "file" ? {status: "filed", entity_id: step.entity_id} : step.entity_id;
+  var part = step.kind === "file" ? "replies" : "assigned";
+  out[part] = Object.assign({}, state[part], one);
+  return out;
+}
+function sure(match) { return inside(["high", "medium"], match.level) && !inside(match.warnings, "verify_by_phone"); }
+/* The same plan as desk.plan: replies to file first, then cleared vendors of the same trade. */
+function plan(base, state, ctx) {
+  var before = heldJobs(base, state, ctx), trial = state, held = before, steps = [], waiting = [], value = {}, jobs = {};
+  base.jobs.forEach(function (j) { value[j.id] = j.value; });
+  openReplies(base, state, ctx).forEach(function (m) {
+    var match = matchReply(base, state, ctx, m);
+    if (sure(match)) waiting.push({kind: "file", id: m.id, entity_id: match.entity_id});
+  });
+  while (waiting.length) {
+    var best = null;
+    waiting.forEach(function (step) {
+      var after = heldJobs(base, withStep(trial, step), ctx);
+      var clears = held.filter(function (j) { return !inside(after, j); });
+      if (!clears.length || after.some(function (j) { return !inside(held, j); })) return;
+      var worth = clears.reduce(function (a, j) { return a + value[j]; }, 0);
+      if (!best || clears.length > best.clears.length || (clears.length === best.clears.length && worth > best.worth))
+        best = {step: step, clears: clears, after: after, worth: worth};
+    });
+    if (!best) break;
+    waiting = waiting.filter(function (w) { return w !== best.step; });
+    steps.push(Object.assign({}, best.step, {clears: best.clears}));
+    trial = withStep(trial, best.step); held = best.after;
+  }
+  openJobs(base, state, ctx.today).forEach(function (j) { jobs[j.id] = j; });
+  held.slice().sort(function (a, b) {
+    return jobs[a].start < jobs[b].start ? -1 : jobs[a].start > jobs[b].start ? 1 : a < b ? -1 : 1;
+  }).forEach(function (id) {
+    var job = jobs[id];
+    if (!byId(base.vendors, job.vendor_id)) return;
+    var booked = openJobs(base, trial, ctx.today).filter(function (j) {
+      return j.id !== id && j.start <= job.end && j.end >= job.start;
+    });
+    var choice = alternatives(base, trial, ctx, job).map(function (v) {
+      return [booked.filter(function (j) { return j.vendor_id === v; }).length, v];
+    }).sort(function (a, b) { return a[0] - b[0] || (a[1] < b[1] ? -1 : 1); });
+    if (!choice.length) return;
+    var step = {kind: "assign", id: id, entity_id: choice[0][1], clears: [id], busy: choice[0][0]};
+    steps.push(step);
+    trial = withStep(trial, step);
+  });
+  var after = heldJobs(base, trial, ctx);
+  return {steps: steps, before: before, after: after, left: after.map(function (id) {
+    var docs = decide(base, trial, ctx, jobs[id]).gaps.filter(function (g) { return g.code === "unconfirmed"; })
+      .map(function (g) { return g.doc_id; });
+    var mail = openReplies(base, trial, ctx).filter(function (m) {
+      return matchReply(base, state, ctx, m).entity_id === jobs[id].vendor_id;
+    }).map(function (m) { return m.id; });
+    return {job_id: id, next: docs.length ? "check" : mail.length ? "read" : "wait", ref: docs.concat(mail)[0] || null};
+  })};
+}
+E.plan = plan;
+E.tryPlan = function (base, state, ctx, steps) { return heldJobs(base, steps.reduce(withStep, state), ctx); };
+
 // ---- commands
 function text(p, key, most, least) {
   var v = p[key] === undefined ? "" : p[key];
@@ -891,6 +957,29 @@ var RUN = {
       at: ctx.now, note: why, umbrella_tops_up: p.umbrella_tops_up !== false, rules: rules}]);
     note("rules_published", "rules", "v" + (latest + 1) + " from " + p.effective_from + ": " + why);
     return {version: latest + 1};
+  },
+  clear_week: function (base, state, ctx, user, name, p, note) {
+    var steps = p.steps;
+    if (!Array.isArray(steps) || !steps.length || steps.length > 200 || steps.some(function (s) {
+      return !plain(s) || !inside(["file", "assign"], s.kind);
+    })) refuse("invalid", "Choose at least one step");
+    function moved() { refuse("conflict", "The desk changed in the meantime. Check the plan again"); }
+    function of(kind) { return steps.filter(function (s) { return s.kind === kind; }); }
+    of("file").forEach(function (s) {
+      var m = find(base.inbox, s.id, "message"), match = matchReply(base, state, ctx, m);
+      if (has(state.replies, m.id) || !sure(match) || match.entity_id !== s.entity_id) moved();
+      state.replies[m.id] = {status: "filed", entity_id: match.entity_id, by: user.name, at: ctx.now, phone_verified: false};
+      note("reply_filed", match.entity_id, m.subject + " from " + m.from);
+    });
+    of("assign").forEach(function (s) {
+      var job = find(base.jobs, s.id, "job"), view = jobView(base, state, job), target = find(base.vendors, s.entity_id, "vendor");
+      if (job.done || job.end < ctx.today || has(state.released, job.id) || !byId(base.vendors, view.vendor_id) ||
+        decide(base, state, ctx, view).state !== "held" || !inside(alternatives(base, state, ctx, view), target.id)) moved();
+      if (target.id === job.vendor_id) delete state.assigned[job.id];
+      else state.assigned[job.id] = target.id;
+      note("reassigned", job.id, job.title + " to " + target.name);
+    });
+    return {held: heldJobs(base, state, ctx)};
   },
   advance: function (base, state, ctx, user, name, p, note) {
     if (!state.clock) refuse("invalid", "The date can only be moved in the demo");
