@@ -7,9 +7,8 @@ item with `channel = browser_step`, the exact field, the current value, the new
 value and the reason. Nothing happens until a person approves it.
 
 After approval, an operator (or a supervised script) applies the change, and
-the next audit reads the value back through the API or a fresh export.
-`BuildiumAdapter.verify_readback()` marks the change done only when the value
-read back equals the value that was approved.
+the next audit reads the value back through the API or a fresh export. The
+change is marked verified only when that value equals the approved one.
 
 ## Example Playwright step
 
@@ -43,8 +42,8 @@ def run(approved_item: dict) -> None:
         browser = p.chromium.launch(headless=False)  # a person watches the first runs
         context = browser.new_context(storage_state="buildium-session.json")  # signed in by a person
         page = context.new_page()
-        if payload["playwright_step"] == "set_vendor_do_not_dispatch":
-            set_vendor_do_not_dispatch(page, payload["entity_name"])
+        if payload["field"] == "dispatch_hold" and payload["new"] == "yes":
+            set_vendor_do_not_dispatch(page, approved_item["entity_name"])
         browser.close()
 ```
 

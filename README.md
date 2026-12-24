@@ -1,121 +1,23 @@
-**Vendor credentialing and owner onboarding audit for residential property managers: it reads COIs, W-9s and licences, flags what is missing, expired or about to expire, and queues reminders that a person approves before anything is sent.**
+# Compliance Desk
+
+A work queue for property managers: it reads vendor and owner documents, decides which jobs may go ahead, and chases what is missing. A person approves everything that leaves the desk.
 
 **Live demo:** https://sibrahimpa1.github.io/pm-compliance-agent/ (synthetic data, runs in the browser, nothing is sent)
 
-# pm-compliance-agent
+![A certificate beside the job it clears](docs/screenshots/app.png)
 
-It checks every active vendor for a valid Certificate of Insurance, a W-9 and a
-trade licence, and every new owner for the documents onboarding needs, using
-fields extracted from the uploaded PDFs with the page and line each value came
-from. Vendors with an expired or missing COI are paused for dispatch, renewal
-reminders and owner follow-ups are drafted 30 days ahead, and every outbound
-item waits in an approval queue.
-
-![Compliance Desk dashboard](docs/screenshots/app.png)
-
-| Vendor detail with evidence | Offline HTML report |
+| Dispatch | Vendors |
 | --- | --- |
-| ![Vendor drawer](docs/screenshots/app-vendor-drawer.png) | ![Report](docs/screenshots/report.png) |
+| ![Jobs by day with the decision for each](docs/screenshots/dispatch.png) | ![Requirements by vendor](docs/screenshots/vendors.png) |
 
-## The problem
+## What it does
 
-A property manager dispatches dozens of contractors a week. Each one should have
-general liability of at least $1M per occurrence, name the management company as
-additional insured, have a W-9 on file, and hold a current licence if the trade
-needs one. Certificates expire on different days, brokers send PDFs in different
-layouts, and the vendor directory in Buildium rarely says which document is the
-current one. Owner onboarding has the same shape: W-9, proof of landlord
-insurance, a signed management agreement, a direct deposit form, and HOA rules
-when the property has an HOA. Someone has to chase each missing piece until it
-arrives, and nobody wants a contractor on a job the day after their insurance
-lapsed.
-
-## How it works
-
-```
- Buildium API ──┐                         ┌─ text layer ─ pypdf ──┐
- (fixtures)     ├─ directory ─ documents ─┤                       ├─ structured fields
- CSV exports ───┘  vendors,    per entity └─ scan ─ vision path ──┘  + evidence (page, line)
-                   owners,                                              │
-                   properties                                          ▼
-                                                     checks in code: dates, minimums,
-                                                     name match, signatures, requirement
-                                                     matrix (config/requirements.json)
-                                                                        │
-                    ┌───────────────────────────────────────────────────┤
-                    ▼                                                   ▼
-        dispatch pause (fail closed)                 approval queue (SQLite, idempotency keys)
-        + proposed Buildium change                   reminders · requests · owner follow-ups
-                                                     review tasks · Buildium changes
-                                                                        │ person approves
-                                                                        ▼
-                                                     send (stub outbox) · apply + read back
-```
-
-- **Extraction.** pypdf reads the text layer. A structured step returns the
-  document type and the fields (insured name, policy type, each-occurrence limit,
-  effective and expiry dates, additional insured, TIN present and signed, licence
-  number, trade, state, expiry), each with its page and source line. Live mode
-  asks Claude for JSON against a schema; offline mode replays recorded JSON keyed
-  by the PDF's SHA-256, so the demo and CI are deterministic. A PDF with no text
-  layer goes to the vision path, replayed offline the same way.
-- **Checks in code, not in the model.** The model returns values as printed.
-  Code parses dates and amounts, compares expiry with an as-of date (default
-  today), checks the $1M minimum and the additional insured, fuzzy-matches the
-  name on the document to the vendor's legal name, and applies the requirement
-  matrix per entity type and trade. Text-layer quotes are checked against the
-  PDF text, so an invented quote is caught.
-- **Statuses.** `compliant`, `expiring_soon` (30 days or less), `expired`,
-  `missing`, `needs_review` (low confidence, a mismatch, coverage below minimum,
-  unsigned, or unreadable).
-- **Actions.** An expired or missing COI sets `dispatch_paused`. Reminders are
-  drafted at 30 days, owner follow-ups list exactly what is missing, and
-  anything uncertain becomes a review task. Each item has an idempotency key
-  (entity, document type, window), so re-running the audit never creates a
-  duplicate. `send` refuses anything not approved. The sender is a stub that
-  writes to `out/outbox.jsonl`.
-
-The synthetic data covers: a fully valid vendor, a COI expiring in 18 days, an
-expired COI, GL below $1M, an insured name that does not match, the management
-company missing as additional insured, a missing W-9, a licensed trade with no
-licence, a scanned COI with a smudged expiry date, and owners with a missing HOA
-rules document, missing W-9 and direct deposit form, expired landlord insurance,
-and an unsigned management agreement.
-
-## Working around Buildium API gaps
-
-One adapter, three tiers (`pmcompliance/buildium.py`):
-
-1. **API first.** Vendors, owners and properties come from the API. Writes go
-   through the API where it allows them (here: the vendor insurance date).
-2. **Exports and email second.** Fields the API does not return come from
-   scheduled CSV exports: licence number and expiry, the HOA flag on a property.
-   The export is also the fallback when the API is down (`--api-down` shows it).
-   `API_GAPS` in the code lists each field assumed missing and where it comes
-   from instead; these are assumptions to confirm against the account in week 1.
-   Parsing renewed certificates that arrive by email belongs in this tier too
-   (pilot item, not in this repo).
-3. **Browser steps only as approved.** For a change with no API field and no
-   bulk update, such as a do-not-dispatch hold, the audit queues the exact UI
-   change for a person to approve. It never drives a browser on its own. After
-   the change is applied, the value is read back through tier 1 or 2 and only
-   then counts as done. See [docs/browser-steps.md](docs/browser-steps.md) for a
-   Playwright step.
-
-## Human in the loop and PII
-
-- Every email, follow-up and Buildium change is a draft until a named person
-  approves it. Approvals, refusals, sends and status changes go to an audit log.
-- W-9s, management agreements and direct deposit forms are never auto-accepted
-  when something is unclear; they become review tasks.
-- Dispatch pauses automatically inside this system because it fails safe.
-  Mirroring the pause into Buildium is an approved change.
-- Tax IDs and bank account numbers are masked to the last 4 digits before text
-  is sent to the model and everywhere after: the database, logs, report, outbox,
-  fixtures and the web app data. A test checks every output for the full numbers.
-- Known limit: the vision path sends the page image as it is. In production,
-  scans would be OCR'd and masked locally first, or sent only under a
-  zero-retention agreement.
+- **Documents.** Reads certificates of insurance, W-9s, trade licences and owner files. Each value keeps the page and line it came from. Scans and doubtful values go to a person, shown beside the page.
+- **Rules.** Requirements by trade, property type, HOA and job value, in versions with a start date. Before publishing a new version you see which booked jobs it would hold or clear.
+- **Dispatch.** A job is judged by the rules in force when it starts, and by cover on every day of the work. Limits, umbrella, additional insured, waiver, name and licence are all checked. A manager can override a hold for up to 72 hours with a reason; it ends early if a new gap appears.
+- **Reminders.** One step at a time, ending with a call. They stop while a reply is unread, and an approved message returns to the queue if what it asks for has changed.
+- **Replies.** Matched to the request by reference, sender and the name on the document. Tax or bank details from an unknown address need a phone call before they can be filed.
+- **Audit pack.** One ZIP per property with decisions, overrides, days without cover, the log and the certificates, all hashed. Tax and bank forms are listed but left out.
 
 ## Run it
 
@@ -123,69 +25,41 @@ Python 3.9 or newer. Offline mode needs only pypdf.
 
 ```bash
 pip install -e ".[test]"
-python -m pmcompliance.demo          # out/report.html, out/state.db, site/index.html
-pytest -q
+python -m pmcompliance.demo             # builds site/index.html and out/report.html
+python -m pmcompliance serve --demo     # the same desk with sign-in and a database
+pytest -q                               # the parity tests need Node
 ```
 
-The demo pins the as-of date to 2026-11-13 so the output matches the
-screenshots; pass `--as-of YYYY-MM-DD` to change it, `--api-down` to see the
-export fallback. Open `site/index.html` directly in a browser; it has no
-external assets and approvals there stay in the browser.
+`serve --demo` prints the address and a generated password. For your own data, add people with `python -m pmcompliance user add`, then run `serve` behind a TLS proxy with `--public-host`. `python -m pmcompliance --help` lists the other commands.
 
-Step by step:
+Live extraction with Claude: `pip install -e ".[live]"`, set `ANTHROPIC_API_KEY`, then `python -m pmcompliance audit --live`.
 
-```bash
-python -m pmcompliance audit --as-of 2026-11-13
-python -m pmcompliance queue --status pending
-python -m pmcompliance approve 2 --by "Jamie Reviewer"
-python -m pmcompliance send 2          # anything not approved is refused
-```
-
-Live extraction (Claude, JSON output):
-
-```bash
-pip install anthropic                  # current SDK releases need Python 3.10+
-cp .env.example .env                   # set ANTHROPIC_API_KEY, then export it
-python -m pmcompliance audit --live --record   # --record saves results as new fixtures
-```
-
-The fixtures in `data/fixtures/` were generated from the same spec as the
-synthetic PDFs (`scripts/make_synthetic_docs.py`), so offline output is ground
-truth; `--live --record` replaces them with real model output.
-
-## Layout
+## How it is built
 
 ```
-pmcompliance/   pdfwriter (tiny PDF writer), synthetic, extract, checks, names, parsing,
-                pii, buildium, actions, store (SQLite queue + audit), report, site, cli, demo
-config/         requirements.json (requirement matrix, minimums, windows)
-data/           docs/ (synthetic PDFs), fixtures/ (recorded extractions), buildium/ (API + exports)
-site/           the static web app served by GitHub Pages
-docs/           screenshots, browser-steps.md
+Buildium API, CSV exports ─┐
+documents, uploads, inbox ─┴─ extract ─ check against the page ─ facts
+                                                                   │
+                       decisions (SQLite) ── desk.py ── queue ── outbox
+                                                │
+                                   engine.js (same rules, browser)
 ```
 
-CI runs the tests and the offline demo on Python 3.9 and 3.12. A second workflow
-builds `site/` from the pipeline and publishes it to GitHub Pages.
+- **The model reads, code decides.** A quote has to appear on the page and contain its value. Dates, limits and names are compared in code.
+- **One engine, two runtimes.** `desk.py` is a pure function of facts, decisions and the date. `web/engine.js` is its port, so the page can show the effect of a choice before it is made. The tests run both through the same command sequences and compare the state after each one. On the server only Python decides.
+- **Every command is one transaction.** Repeating a request runs it once, and the second of two people is told who was first. Sends are claimed before they go out and settled after a crash.
+- **The log is a hash chain.** `verify-log` finds an edited or removed entry.
+- **Buildium gaps.** Fields the API does not return come from exports. Changes with no API field are entered by hand after approval and count as done only when the next audit reads them back. See [docs/browser-steps.md](docs/browser-steps.md).
+- **Security.** Roles are checked on the server for each command and document. Tax IDs and account numbers are masked to the last four digits in the database, logs and pages. Uploads are first opened in a separate process with a time limit. The page allows only its own scripts.
 
-## From this MVP to a 2-week pilot
+## Limits
 
-- **Days 1-3:** connect to the real Buildium account read-only; confirm which
-  fields the API returns and turn `API_GAPS` into facts; schedule the exports.
-- **Days 3-6:** run live extraction on a sample of real COIs, W-9s and licences;
-  record them as fixtures; measure accuracy per field and set the confidence
-  threshold from that, not from a guess.
-- **Days 6-9:** agree the requirement matrix with the operations lead (minimums,
-  trades, state licence rules, owner checklist); wire the approval queue into the
-  tool the team already uses (email drafts, LeadSimple tasks or Slack).
-- **Days 9-12:** turn on sending for approved reminders and follow-ups; add
-  email intake for renewed certificates; record the first browser steps.
-- **Days 13-14:** review with the team: what they approved, edited or rejected,
-  and which checks to tighten.
+- The Buildium adapter reads recorded responses, and the fields listed in `API_GAPS` are assumptions to confirm against a real account.
+- Sending writes to a local outbox file. Connect a mail provider there. The inbox is read from a folder.
+- The recorded extractions come from the same source as the synthetic PDFs, so offline runs say nothing about model accuracy.
+- In live mode a scan is sent to the model as an image, unmasked.
+- One company per database.
 
-## Notes
-
-Synthetic data only: every vendor, owner, address, policy number and tax ID is
-invented. Not affiliated with Buildium, LeadSimple, QuickBooks or DocuSign; they
-are named only as integration targets.
+All vendors, owners, policies and numbers are invented. Not affiliated with Buildium.
 
 MIT License. Copyright (c) 2026 Senka Ibrahimpašić.

@@ -167,10 +167,10 @@ function workItems() {
     if (r.kind === "review_task") items.push({id: r.payload.doc_id, group: "Documents to check", title: r.entity_name,
       sub: E.DOC_LABEL[r.doc_type], tag, sort: soonest(r.entity_id)});
     else if (r.kind === "buildium_change") items.push({id: "q" + r.id, group: "Buildium changes", title: r.entity_name, sub: r.subject, tag: null, sort: "" + r.id});
-    else items.push({id: "q" + r.id, group: "Messages to approve", title: r.entity_name,
+    else items.push({id: "q" + r.id, group: "Messages", title: r.entity_name,
       sub: r.subject.replace(/ \[.*\]$/, ""), tag, sort: soonest(r.entity_id), row: r.id, call: r.kind === "escalation"});
   });
-  const order = ["Replies", "Documents to check", "Messages to approve", "Buildium changes"];
+  const order = ["Replies", "Documents to check", "Messages", "Buildium changes"];
   return items.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0));
 }
 function approveMany(ids, what) {
@@ -187,7 +187,7 @@ function viewWork(id) {
   const nav = h("nav", {class: "pane list", "aria-label": "Work"}, h("h1", {class: "sr", tabindex: "-1"}, "Work"), groups.map(g => {
     const mine = items.filter(i => i.group === g), ids = mine.filter(i => i.row).map(i => i.row);
     return h("section", {}, h("div", {class: "group"}, h("h2", {}, g + " ", h("span", {class: "soft"}, String(mine.length))),
-      g === "Messages to approve" && can(1) && ids.length > 1 && button("Approve all", () => approveMany(ids, "message"), {class: "text"})),
+      g === "Messages" && can(1) && ids.length > 1 && button("Approve all", () => approveMany(ids, "message"), {class: "text"})),
     h("ul", {}, mine.map(i => h("li", {}, h("a", {href: "#work/" + i.id, "aria-current": i === current ? "true" : null},
       h("span", {class: "t"}, h("span", {}, i.title), i.tag || h("span", {})), h("span", {class: "s", css: {display: "block"}}, (i.call ? "Call: " : "") + i.sub))))));
   }));

@@ -11,7 +11,7 @@ from .store import Store
 
 PILL_TEXT = {"compliant": "Compliant", "expiring_soon": "Expiring soon", "expired": "Expired",
              "missing": "Missing", "needs_review": "Needs review", "pending": "Pending approval",
-             "approved": "Approved", "rejected": "Rejected", "sent": "Sent (stub)",
+             "approved": "Approved", "rejected": "Rejected", "sent": "Sent", "closed": "No longer needed", "verified": "Verified", "sending": "Sending",
              "na": "Not required"}
 
 KIND_TEXT = {"renewal_reminder": "Renewal reminder", "document_request": "Document request",
@@ -19,55 +19,31 @@ KIND_TEXT = {"renewal_reminder": "Renewal reminder", "document_request": "Docume
              "buildium_change": "Buildium change"}
 
 CSS = """
-:root{--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc;--card:#fff;
---green:#15803d;--green-bg:#dcfce7;--amber:#b45309;--amber-bg:#fef3c7;--red:#b91c1c;
---red-bg:#fee2e2;--rose:#be123c;--rose-bg:#ffe4e6;--violet:#6d28d9;--violet-bg:#ede9fe;
---slate-bg:#f1f5f9;--blue:#1d4ed8;--blue-bg:#dbeafe}
+:root{--ink:#211f1a;--muted:#5e5747;--line:#ddd3bb;--head:#f7f0dd;--ok:#1f6a3f;--bad:#ab2418;--warn:#7a4c00}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);
-font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-.wrap{max-width:1320px;margin:0 auto;padding:28px 32px 48px}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;
-border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:22px}
-h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
-h2{font-size:16px;margin:30px 0 4px}
-.sub{color:var(--muted);margin:0}
-.meta{color:var(--muted);text-align:right;font-size:13px}
-.meta b{color:var(--ink);font-weight:600}
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.card .n{font-size:26px;font-weight:650;letter-spacing:-.02em}
-.card .l{color:var(--muted);font-size:13px}
-.hint{color:var(--muted);font-size:13px;margin:0 0 10px}
-table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);
-border:1px solid var(--line);border-radius:10px;overflow:hidden}
-th{background:var(--slate-bg);color:#334155;text-align:left;font-size:12px;font-weight:600;
-text-transform:uppercase;letter-spacing:.04em;padding:9px 12px;border-bottom:1px solid var(--line)}
-td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-tr:last-child td{border-bottom:0}
-.name{font-weight:600}
-.small{font-size:12px;color:var(--muted)}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#475569}
-.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;
-white-space:nowrap}
-.compliant,.sent{background:var(--green-bg);color:var(--green)}
-.expiring_soon,.pending{background:var(--amber-bg);color:var(--amber)}
-.expired{background:var(--red-bg);color:var(--red)}
-.missing{background:var(--rose-bg);color:var(--rose)}
-.needs_review{background:var(--violet-bg);color:var(--violet)}
-.approved{background:var(--blue-bg);color:var(--blue)}
-.rejected,.na{background:var(--slate-bg);color:var(--muted)}
-.why{font-size:12px;color:#475569;margin-top:4px;max-width:260px}
-.paused{display:inline-block;background:var(--red);color:#fff;border-radius:6px;padding:2px 8px;
-font-size:12px;font-weight:600}
-.active{color:var(--green);font-size:12px;font-weight:600}
-.quote{border-left:3px solid var(--line);padding:2px 0 2px 10px;margin:4px 0;font-size:12.5px}
-.quote .src{color:var(--muted);font-size:11.5px}
-.ok{color:var(--green)} .warn{color:var(--amber)}
-details{margin-top:10px} summary{cursor:pointer;color:var(--blue);font-size:13px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-footer{margin-top:34px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);
-padding-top:14px}
+body{margin:0;background:#fffefa;color:var(--ink);font:14px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;
+font-variant-numeric:tabular-nums}
+.wrap{max-width:1320px;margin:0 auto;padding:24px 32px 48px}
+h1{font-size:22px;line-height:28px;margin:0}
+h2{font-size:15px;margin:32px 0 8px}
+p{margin:4px 0;color:var(--muted)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;border-top:2px solid var(--ink);border-bottom:1px solid var(--ink);font-size:13px}
+th{text-align:left;font-weight:700;padding:8px 10px;border-bottom:1px solid var(--ink);vertical-align:bottom}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.name{font-weight:700}
+.small,.why{font-size:12px;color:var(--muted)}
+.why{max-width:260px}
+.mono{color:var(--muted)}
+.pill{font-weight:700;white-space:nowrap}
+.compliant,.sent,.verified,.active,.ok{color:var(--ok)}
+.expired,.missing,.paused{color:var(--bad)}
+.expiring_soon,.pending,.needs_review,.warn{color:var(--warn)}
+.na,.rejected,.closed{color:var(--muted);font-weight:400}
+.quote{margin:0 0 6px}
+.src{color:var(--muted);font-size:12px}
+details{margin-top:16px} summary{cursor:pointer}
+@media print{.wrap{padding:0}}
 """
 
 
@@ -108,8 +84,8 @@ def _evidence_rows(results: List[EntityResult]) -> str:
                 check = ('<span class="ok">&#10003; found in text</span>' if fld.verified
                          else '<span class="warn">not checkable (scan)</span>'
                          if fld.verified is None else '<span class="warn">not found</span>')
-                quotes.append('<div class="quote">&ldquo;%s&rdquo;<div class="src">%s &middot; '
-                              'page %d &middot; confidence %.2f &middot; %s</div></div>'
+                quotes.append('<div class="quote">&ldquo;%s&rdquo;<div class="src">%s, '
+                              'page %d, confidence %.2f, %s</div></div>'
                               % (e(fld.line), e(k), fld.page, fld.confidence, check))
             rows.append("<tr><td><div class='name'>%s</div><div class='small'>%s</div></td>"
                         "<td>%s<div class='small'>%s</div></td><td>%s</td><td>%s</td></tr>"
@@ -126,7 +102,7 @@ def _all_fields(results: List[EntityResult]) -> str:
                 continue
             for k, fld in sorted(f.extraction.fields.items()):
                 rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class='mono'>"
-                            "p.%d &middot; %.2f &middot; %s</td></tr>"
+                            "p.%d, %.2f, %s</td></tr>"
                             % (e(res.entity_id), e(f.label), e(k), e(fld.value), fld.page,
                                fld.confidence, e(f.extraction.extractor)))
     return "".join(rows)
@@ -143,7 +119,7 @@ def render(run: AuditRun, store: Store) -> str:
         dispatch = ('<span class="paused">Dispatch paused</span>' if res.dispatch_paused
                     else '<span class="active">Active</span>')
         v_rows.append(
-            "<tr><td><div class='name'>%s</div><div class='small'>%s &middot; %s</div></td>"
+            "<tr><td><div class='name'>%s</div><div class='small'>%s, %s</div></td>"
             "<td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
             % (e(res.name), e(res.entity_id), e(res.detail.upper() if res.detail == "hvac"
                                                 else res.detail.title()),
@@ -157,7 +133,7 @@ def render(run: AuditRun, store: Store) -> str:
         needed_html = ("<br>".join(e(n) for n in needed) if needed
                        else '<span class="small">Nothing</span>')
         o_rows.append(
-            "<tr><td><div class='name'>%s</div><div class='small'>%s &middot; %s</div></td>"
+            "<tr><td><div class='name'>%s</div><div class='small'>%s, %s</div></td>"
             "<td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
             % (e(res.name), e(res.entity_id), e(res.detail), pill(res.status),
                doc_cell(res.finding("w9")), doc_cell(res.finding("landlord_insurance")),
@@ -188,61 +164,40 @@ def render(run: AuditRun, store: Store) -> str:
     n_ok_o = sum(1 for r in owners if r.status == "compliant")
     n_paused = sum(1 for r in vendors if r.dispatch_paused)
     notes = "".join("<p class='hint'>%s</p>" % e(n) for n in run.notes + [
-        "Skipped: %s" % s for s in run.skipped])
+        "Skipped %s" % s for s in run.skipped])
 
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Compliance audit %(as_of)s</title><style>%(css)s</style></head>
 <body><div class="wrap">
-<header><div><h1>Vendor credentialing &amp; owner onboarding audit</h1>
-<p class="sub">Sample Residential Management &middot; synthetic data &middot; every outbound item
-waits for a person to approve it</p></div>
-<div class="meta">As of <b>%(as_of)s</b><br>Extraction: <b>%(mode)s</b><br>
-Source: Buildium API fixtures + CSV exports</div></header>
-
-<div class="cards">
-<div class="card"><div class="n">%(ok_v)d / %(n_v)d</div><div class="l">active vendors fully compliant</div></div>
-<div class="card"><div class="n">%(paused)d</div><div class="l">vendors with dispatch paused</div></div>
-<div class="card"><div class="n">%(ok_o)d / %(n_o)d</div><div class="l">owner files complete</div></div>
-<div class="card"><div class="n">%(pending)d</div><div class="l">items waiting for approval</div></div>
-</div>
-
-<h2>Vendor credentialing</h2>
-<p class="hint">Required: Certificate of Insurance (GL &ge; $1,000,000 per occurrence,
-management company as additional insured), W-9, and a trade licence for electrical, plumbing
-and HVAC. Reminders go out 30 days before expiry. An expired or missing COI pauses dispatch.</p>
+<h1>Compliance audit, %(as_of)s</h1>
+<p>Synthetic data. %(ok_v)d of %(n_v)d vendors in order, %(paused)d without cover.
+%(ok_o)d of %(n_o)d owner files complete. %(pending)d drafts waiting.</p>
+<h2>Vendors</h2>
 %(notes)s
-<table><thead><tr><th>Vendor</th><th>Overall</th><th>Certificate of insurance</th><th>W-9</th>
-<th>Trade licence</th><th>Dispatch</th></tr></thead><tbody>%(v_rows)s</tbody></table>
+<div class="scroll"><table><thead><tr><th>Vendor</th><th>Overall</th><th>Certificate of insurance</th><th>W-9</th>
+<th>Trade licence</th><th>Dispatch</th></tr></thead><tbody>%(v_rows)s</tbody></table></div>
 
-<h2>Owner onboarding</h2>
-<p class="hint">Required: W-9, proof of landlord insurance, signed management agreement,
-direct deposit form, and HOA rules when a property has an HOA.</p>
-<table><thead><tr><th>Owner</th><th>Overall</th><th>W-9</th><th>Landlord insurance</th>
+<h2>Owners</h2>
+<div class="scroll"><table><thead><tr><th>Owner</th><th>Overall</th><th>W-9</th><th>Landlord insurance</th>
 <th>Mgmt agreement</th><th>Direct deposit</th><th>HOA rules</th><th>Still needed</th></tr></thead>
-<tbody>%(o_rows)s</tbody></table>
+<tbody>%(o_rows)s</tbody></table></div>
 
-<h2>Approval queue</h2>
-<p class="hint">Drafts and proposed Buildium changes. The idempotency key (entity | document |
-window) means a re-run never adds a duplicate. <code>send</code> refuses anything not approved;
-the sender is a stub that writes to <code>out/outbox.jsonl</code>.</p>
-<table><thead><tr><th>#</th><th>Type</th><th>For</th><th>Subject</th><th>Status</th>
-<th>Idempotency key</th></tr></thead><tbody>%(q_rows)s</tbody></table>
+<h2>Drafts</h2>
+<div class="scroll"><table><thead><tr><th>#</th><th>Type</th><th>For</th><th>Subject</th><th>Status</th>
+<th>Idempotency key</th></tr></thead><tbody>%(q_rows)s</tbody></table></div>
 
-<h2>Evidence for every finding</h2>
-<p class="hint">Each value is quoted from the source line it came from. Text-layer quotes are
-checked against the PDF text in code; quotes from a scan cannot be, so low confidence there goes
-to a person. Tax IDs and account numbers are masked to the last 4 digits everywhere.</p>
-<table><thead><tr><th>Entity</th><th>Document</th><th>Status</th><th>Quoted evidence</th></tr>
-</thead><tbody>%(evidence)s</tbody></table>
+<h2>Evidence</h2>
+<div class="scroll"><table><thead><tr><th>Entity</th><th>Document</th><th>Status</th><th>Quoted evidence</th></tr>
+</thead><tbody>%(evidence)s</tbody></table></div>
 <details><summary>All extracted fields (%(n_fields)d)</summary>
-<table style="margin-top:8px"><thead><tr><th>Entity</th><th>Document</th><th>Field</th>
-<th>Value</th><th>Source</th></tr></thead><tbody>%(all_fields)s</tbody></table></details>
+<div class="scroll"><table><thead><tr><th>Entity</th><th>Document</th><th>Field</th>
+<th>Value</th><th>Source</th></tr></thead><tbody>%(all_fields)s</tbody></table></div></details>
 
 <h2>Audit log (latest)</h2>
-<table><thead><tr><th>Time (UTC)</th><th>Actor</th><th>Event</th><th>Entity</th><th>Detail</th>
-</tr></thead><tbody>%(a_rows)s</tbody></table>
+<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Actor</th><th>Event</th><th>Entity</th><th>Detail</th>
+</tr></thead><tbody>%(a_rows)s</tbody></table></div>
 
 <footer>Synthetic data. Not affiliated with Buildium, LeadSimple, QuickBooks or DocuSign.
 Generated by pm-compliance-agent.</footer>
