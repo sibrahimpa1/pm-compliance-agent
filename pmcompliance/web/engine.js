@@ -256,7 +256,7 @@ function openJobs(base, state, today) {
 function decide(base, state, ctx, job, ruleset, vendorId) {
   var rs = ruleset || rulesetFor(state, job.start), vid = vendorId || job.vendor_id;
   var vendor = byId(base.vendors, vid), prop = byId(base.properties, job.property_id);
-  if (!vendor) return {state: "held", gaps: [gap("vendor_unknown", "unknown")], warnings: [], need: {},
+  if (!vendor) return {state: "held", gaps: [gap("vendor_unknown", "unknown", vid || null)], warnings: [], need: {},
     rules: rs.version, override: null, past_override: null};
   var need = resolve(rs, vendor.trade, prop, job.value);
   var found = gapsBetween(docsOf(base, state, vid), need, job.start, job.end, rs.umbrella_tops_up);
@@ -273,9 +273,8 @@ function decide(base, state, ctx, job, ruleset, vendorId) {
 }
 function alternatives(base, state, ctx, job) {
   var current = byId(base.vendors, job.vendor_id);
-  if (!current) return [];
   return base.vendors.filter(function (v) {
-    return v.trade === current.trade && v.id !== current.id &&
+    return (!current || (v.trade === current.trade && v.id !== current.id)) &&
       decide(base, state, ctx, job, null, v.id).state === "clear";
   }).map(function (v) { return v.id; });
 }
@@ -369,7 +368,7 @@ function gapText(g) {
   if (inside(MONEY, code)) return LABEL[code] + " " + money(g.have) + ", needs " + money(g.need);
   if (code === "workers_comp" || code === "additional_insured" || code === "waiver") return LABEL[code] + " missing";
   if (code === "unconfirmed") return name + " needs review";
-  if (code === "vendor_unknown") return "Vendor is not active in Buildium";
+  if (code === "vendor_unknown") return g.have ? "Vendor is not active in Buildium" : "No vendor is assigned";
   if (ends(code, "_missing")) return name + " missing";
   if (ends(code, "_expired")) return name + " expired " + niceDate(g.have);
   if (ends(code, "_lapses")) return name + " ends " + niceDate(g.have) + ", during the job";
@@ -496,7 +495,7 @@ function changes(base, state, ctx, vendor, view) {
 }
 function awaitingAnswer(base, state, ctx) {
   var out = {};
-  openReplies(base, state, ctx.today).forEach(function (m) {
+  openReplies(base, state, ctx).forEach(function (m) {
     var f = matchReply(base, state, ctx, m);
     if ((f.level === "high" || f.level === "medium") && !out[f.entity_id]) out[f.entity_id] = m.id;
   });
@@ -513,7 +512,18 @@ function readsBack(base, row) {
 function log(state, ctx, actor, event, ref, detail) {
   state.log.push({ts: ctx.now, actor: actor, event: event, entity_id: ref, detail: mask(detail)});
 }
+function changeKey(state, key) {
+  var mine = state.queue.filter(function (r) { return r.idem_key.split("~")[0] === key; }), last = mine[mine.length - 1];
+  if (!last) return key;
+  return last.status === "verified" || (last.status === "rejected" && last.payload.over) ? key + "~" + (mine.length + 1) : last.idem_key;
+}
 function sync(base, state, ctx) {
+  base.jobs.forEach(function (j) {
+    var rel = own(state.released, j.id);
+    if (!rel || j.done || rel.vendor_id === jobView(base, state, j).vendor_id) return;
+    delete state.released[j.id];
+    log(state, ctx, "desk", "recalled", j.id, j.title + ": the vendor was changed in Buildium");
+  });
   var wanted = {}, order = [], alive = {}, replied = awaitingAnswer(base, state, ctx);
   function want(key, w) { if (!wanted[key]) order.push(key); wanted[key] = w; }
   state.queue.forEach(function (r) {
@@ -547,7 +557,7 @@ function sync(base, state, ctx) {
         payload: {doc_id: d.id}, doc_type: d.doc_type, entity: who});
     });
     if (vendor) changes(base, state, ctx, vendor, vendorView(base, state, ctx, vendor)).forEach(function (c) {
-      want(eid + "|" + c.field + "|" + c["new"], {kind: "buildium_change", recipient: "Buildium",
+      want(changeKey(state, eid + "|" + c.field + "|" + c["new"]), {kind: "buildium_change", recipient: "Buildium",
         channel: c.tier === "api" ? "buildium_api" : "browser_step",
         subject: CHANGE_LABEL[c.field] + ": " + changeText(c["new"]),
         body: c.reason + ".\nNow: " + changeText(c.current) + "\nNew: " + changeText(c["new"]),
@@ -561,6 +571,7 @@ function sync(base, state, ctx) {
       r.status = "verified";
       log(state, ctx, "desk", "change_verified", r.entity_id, "#" + r.id + " " + r.subject);
     }
+    if (r.kind === "buildium_change" && r.status === "rejected" && !wanted[r.idem_key]) r.payload.over = true;
     if ((r.status !== "pending" && r.status !== "approved") || wanted[r.idem_key]) return;
     if (r.status === "approved" && (!r.payload.request || alive[r.payload.request])) return;
     r.status = "closed";
@@ -586,6 +597,9 @@ function sync(base, state, ctx) {
 E.sync = sync;
 
 // ---- inbox
+var SHARED_MAIL = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com",
+  "aol.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "comcast.net", "att.net", "verizon.net",
+  "sbcglobal.net", "gmx.com", "mail.com"];
 function openTypes(base, state, ctx, who) {
   var vendor = byId(base.vendors, who.id);
   return (vendor ? vendorView(base, state, ctx, vendor).booked_gaps : ownerView(base, state, ctx, who).gaps)
@@ -598,7 +612,7 @@ function matchReply(base, state, ctx, msg) {
     var reasons = [], score = 0, email = who.email.toLowerCase();
     if (msg.subject.indexOf(who.ref) >= 0) { score += 50; reasons.push("reference"); }
     if (sender === email) { score += 45; reasons.push("sender"); }
-    else if (domain === email.split("@").pop() && byId(base.vendors, who.id)) { score += 15; reasons.push("domain"); }
+    else if (domain === email.split("@").pop() && !inside(SHARED_MAIL, domain) && byId(base.vendors, who.id)) { score += 15; reasons.push("domain"); }
     var verdicts = docs.map(function (d) { return own(d.names, who.id); });
     if (inside(verdicts, "match")) { score += 25; reasons.push("name"); }
     else if (inside(verdicts, "review")) { score += 10; reasons.push("similar_name"); }
@@ -620,8 +634,9 @@ function matchReply(base, state, ctx, msg) {
   return {entity_id: best ? best.entity_id : null, level: level, reasons: best ? best.reasons : [],
     score: best ? best.score : 0, warnings: warnings, others: scored.slice(1, 4).map(function (s) { return s.entity_id; })};
 }
-function openReplies(base, state, today) {
-  return base.inbox.filter(function (m) { return !has(state.replies, m.id) && m.received.slice(0, 10) <= today; });
+function openReplies(base, state, ctx) {
+  var day = ctx.now.slice(0, 10), upto = day > ctx.today ? day : ctx.today;
+  return base.inbox.filter(function (m) { return !has(state.replies, m.id) && m.received.slice(0, 10) <= upto; });
 }
 E.matchReply = matchReply; E.openReplies = openReplies;
 
@@ -681,6 +696,14 @@ function isDate(v) {
 }
 function isInt(v, most) { return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most; }
 E.isDate = isDate;
+/* An amount as people type it: 0 when empty, null when it cannot be read. */
+E.parseAmount = function (typed) {
+  var t = String(typed).trim().replace(/^\$\s*/, "").toLowerCase();
+  if (!t) return 0;
+  var m = /^(\d+|\d{1,3}(?:[, ]\d{3})+)(\.\d+)?\s*([km]?)$/.exec(t);
+  if (!m) return null;
+  return Math.round(parseFloat(m[1].replace(/[, ]/g, "") + (m[2] || "")) * {"": 1, k: 1000, m: 1000000}[m[3]]);
+};
 function find(rows, key, what) {
   var row = typeof key === "string" || typeof key === "number" ? byId(rows, key) : null;
   if (!row) refuse("invalid", "Unknown " + what);
@@ -747,6 +770,7 @@ var RUN = {
         values[f] = v;
       });
       if (has(values, "expiry") && !values.expiry) refuse("invalid", "Enter the expiry date");
+      if (inside(["coi", "landlord_insurance"], p.doc_type) && !values.effective) refuse("invalid", "Enter the start date");
       if (values.effective && values.effective > values.expiry) refuse("invalid", "The policy ends before it starts");
       if (has(values, "name_ok") && !values.name_ok) refuse("invalid", "The name does not match. Ask for a corrected copy instead");
       state.docs[d.id] = {status: "confirmed", doc_type: p.doc_type, values: values, by: user.name, at: now};
@@ -834,7 +858,7 @@ var RUN = {
       var row = find(state.queue, i, "draft");
       if (!inside(name === "reopen_draft" ? ["approved", "rejected"] : ["pending"], row.status))
         refuse("conflict", "Draft #" + row.id + " is already " + row.status);
-      if (name === "approve" && row.kind === "review_task") refuse("invalid", "Review the document instead");
+      if (name !== "reopen_draft" && row.kind === "review_task") refuse("invalid", "Review the document instead");
       if (name === "reopen_draft") Object.assign(row, {status: "pending", decided_by: null, decided_at: null});
       else {
         if (name === "approve" && p.ids.length === 1 && p.body !== undefined && p.body !== null) row.body = text(p, "body", 5000, 10);

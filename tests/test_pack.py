@@ -60,7 +60,7 @@ def test_a_file_changed_on_disk_is_not_exported(store, paths, tmp_path):
     paths.data = str(tmp_path / "data")
     with open(tmp_path / "data" / "docs" / "V-103" / "coi.pdf", "ab") as fh:
         fh.write(b"\n")
-    with pytest.raises(ValueError, match="changed since"):
+    with pytest.raises(desk.Refused, match="changed since"):
         pack.build(store, paths, "P-306")
 
 

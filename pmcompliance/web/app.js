@@ -7,7 +7,7 @@ const demo = block ? JSON.parse(block.textContent) : null;
 const REPO = "https://github.com/sibrahimpa1/pm-compliance-agent";
 const KEEP = "compliance-desk-2";
 let base, state, ctx, me, csrf = "", version = 0, pages = {}, etag = null;
-const ui = {forms: {}, picked: null, only: "", status: "", log: "", zoom: false, busy: false, draft: null, show: "all", month: null, deadlines: "all", vendors: "summary", props: "all"};
+const ui = {forms: {}, picked: null, only: "", status: "", log: "", zoom: false, busy: false, draft: null, show: "all", month: null, off: [], deadlines: "all", vendors: "summary", props: "all"};
 
 // ------------------------------------------------------------------ dom
 function h(tag, attrs, ...kids) {
@@ -99,6 +99,12 @@ async function call(method, path, body, type) {
   if (path === "/api/state") etag = r.headers.get("ETag");
   return data;
 }
+function kept() {
+  try {
+    const k = JSON.parse(localStorage.getItem(KEEP) || "null");
+    return k && k.key === demo.key && k.state && ["queue", "log", "rulesets", "overrides"].every(x => Array.isArray(k.state[x])) ? k : null;
+  } catch (_) { return null; }
+}
 function save() {
   try { localStorage.setItem(KEEP, JSON.stringify({as_of: demo.as_of, key: demo.key, state, role: me.role})); } catch (_) { /* private window */ }
 }
@@ -114,6 +120,8 @@ async function run(name, payload, said, undo, after) {
   let result = null;
   try {
     if (demo) {
+      const other = kept(); // the desk may be open in another tab
+      if (other) state = other.state;
       refreshContext();
       const next = E.clone(state);
       result = E.apply(base, next, ctx, me, name, payload);
@@ -142,6 +150,15 @@ async function reload() {
     if (d) { adopt(d); draw(); }
   } catch (_) { /* the next action reports it */ }
 }
+async function fetchFile(path, name) {
+  try {
+    const r = await fetch(path);
+    if (r.status === 401) { me = null; signIn(); throw new Error("Sign in to continue"); }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The file could not be made");
+    download(name, await r.blob());
+    return true;
+  } catch (e) { toast(e instanceof TypeError ? "The server did not answer" : e.message); return false; }
+}
 let toastTimer = 0;
 function toast(text, undo) {
   clearTimeout(toastTimer);
@@ -158,12 +175,14 @@ const entityLink = id => {
   const who = E.entity(base, id);
   return who ? h("a", {class: "link", href: hrefOf(id)}, who.name) : id;
 };
+const vendorName = id => id ? E.nameOf(base, id) : "No vendor";
 const address = j => E.byId(base.properties, j.property_id).address;
 const bookedJobs = () => E.openJobs(base, state, ctx.today).sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : a.id < b.id ? -1 : 1);
 /* A job as people see it: released, or the decision of the rules. `lost` means released, but the cover changed since. */
 function standing(j) {
   const v = E.decide(base, state, ctx, j), rel = state.released[j.id];
-  return {v, rel, key: rel ? "released" : v.state, lost: !!rel && v.state === "held"};
+  const o = rel && rel.override && state.overrides.find(x => x.id === rel.override); // it went out with these gaps known
+  return {v, rel, key: rel ? "released" : v.state, lost: !!rel && v.state === "held" && v.gaps.some(g => !o || !o.codes.includes(g.code))};
 }
 const tone = s => s.lost ? "bad" : {held: "bad", override: "warn", released: "accent", clear: "good"}[s.key];
 const jobMark = j => { const s = standing(j); return s.lost ? badge("bad", "Released, cover lost", "triangle-alert") : mark(s.key); };
@@ -177,7 +196,7 @@ function soonest(id) {
 const GROUP = {"Replies": "mail", "Documents to check": "file-text", "Messages": "send", "Buildium changes": "refresh-cw"};
 function workItems() {
   const items = [];
-  E.openReplies(base, state, ctx.today).forEach(m => {
+  E.openReplies(base, state, ctx).forEach(m => {
     const match = E.matchReply(base, state, ctx, m), docs = base.docs.filter(d => d.message_id === m.id);
     const fx = match.entity_id && match.level !== "low" ? E.preview(base, state, ctx, {replies: {[m.id]: {status: "filed", entity_id: match.entity_id}}}) : {clears: []};
     items.push({id: m.id, group: "Replies", title: match.entity_id ? E.nameOf(base, match.entity_id) : m.from,
@@ -206,7 +225,7 @@ function deadlines(property) {
     if (!open && !j.done) return;
     const kind = !open ? "done" : s.lost ? "held" : s.key;
     for (let d = j.start, n = 0; d <= j.end && n < 60; d = E.addDays(d, 1), n++)
-      add(d, "job " + kind, {held: "x", override: "clock", released: "send"}[kind] || "check", j.title, address(j) + ", " + E.nameOf(base, j.vendor_id), open ? "#dispatch/" + j.id : null);
+      add(d, "job " + kind, {held: "x", override: "clock", released: "send"}[kind] || "check", j.title, address(j) + ", " + vendorName(j.vendor_id), open ? "#dispatch/" + j.id : null);
   });
   const mine = property ? new Set(base.jobs.map(j => E.jobView(base, state, j)).filter(j => j.property_id === property && !j.done).map(j => j.vendor_id)) : null;
   const prop = property && E.byId(base.properties, property);
@@ -505,13 +524,15 @@ function docDetail(d, bare) {
     const kinds = E.FIELDS[form.type] || {}, info = h("div", {class: "stack", "aria-live": "polite"}), error = h("p", {class: "err", role: "alert"});
     const values = () => Object.fromEntries(Object.keys(kinds).map(f => [f, form.values[f] === undefined ? null : form.values[f]]));
     const go = button("Confirm", () => {
+      if (["coi", "landlord_insurance"].includes(form.type) && !form.values.effective) { error.textContent = "Enter the start date."; const x = right.querySelector('[data-f="effective"]'); if (x) x.focus(); return; }
       if (kinds.expiry && !form.values.expiry) { error.textContent = "Enter the end date."; const x = right.querySelector('[data-f="expiry"]'); if (x) x.focus(); return; }
       run("review_doc", {doc_id: d.id, doc_type: form.type, values: values()}, E.DOC_LABEL[form.type] + " confirmed", () => run("reopen_doc", {doc_id: d.id}, "Open for review again"),
         () => { delete ui.forms[d.id]; });
     }, {class: "primary"});
     function live() {
-      error.textContent = kinds.name_ok && form.values.name_ok === false ? "The name does not match. Reject it and ask for a corrected copy." : "";
-      go.disabled = form.type === "unknown" || (!!kinds.name_ok && !form.values.name_ok);
+      const odd = Object.keys(kinds).some(f => form.values[f] === -1);
+      error.textContent = odd ? "Write amounts as a number, such as 1,000,000 or 1M." : kinds.name_ok && form.values.name_ok === false ? "The name does not match. Reject it and ask for a corrected copy." : "";
+      go.disabled = odd || form.type === "unknown" || (!!kinds.name_ok && !form.values.name_ok);
       info.replaceChildren(...(go.disabled ? [] : effect({docs: {[d.id]: {status: "confirmed", doc_type: form.type, values: values()}}}, "Confirming")));
     }
     const set = (f, v) => { form.values[f] = v; live(); };
@@ -519,9 +540,9 @@ function docDetail(d, bare) {
       const v = form.values[f], raw = d.raw[f], dt = doubt(f), id = "f-" + f, on = {onfocus: () => point(d.id, f), "data-f": f, disabled: locked};
       let input;
       if (kinds[f] === "date") input = h("input", Object.assign({type: "date", id, class: "field", value: v || "", onchange: e => set(f, e.target.value || null)}, on));
-      else if (kinds[f] === "money") input = h("input", Object.assign({type: "text", inputmode: "numeric", id, class: "field num", value: v ? E.commas(v) : "", placeholder: "None", autocomplete: "off",
-        oninput: e => { const n = e.target.value.replace(/[^0-9]/g, "").slice(0, 9); set(f, n ? +n : null); },
-        onblur: e => { e.target.value = form.values[f] ? E.commas(form.values[f]) : ""; }}, on));
+      else if (kinds[f] === "money") input = h("input", Object.assign({type: "text", inputmode: "numeric", id, class: "field num", value: v > 0 ? E.commas(v) : "", placeholder: "None", autocomplete: "off",
+        oninput: e => { const n = E.parseAmount(e.target.value); set(f, n === null ? -1 : n || null); },
+        onblur: e => { const bad = form.values[f] === -1; e.target.setAttribute("aria-invalid", bad); if (!bad) e.target.value = form.values[f] ? E.commas(form.values[f]) : ""; }}, on));
       else input = h("div", {class: "yn", role: "radiogroup", "aria-labelledby": id}, [["Yes", true], ["No", false]].map(([t, x]) =>
         h("label", {}, h("input", Object.assign({type: "radio", name: id, checked: v === x, onchange: () => set(f, x)}, on)), h("span", {}, t))));
       const odd = dt && !(scanned && dt.why === "scan");
@@ -609,8 +630,8 @@ function jobTable(jobs, current, tick) {
       return pickRow("#dispatch/" + j.id, {"aria-selected": j.id === current ? "true" : null},
         tick && h("td", {class: "tickbox"}, !s.rel && s.key !== "held" && can(1) ? h("input", {type: "checkbox", "aria-label": "Select " + j.title, checked: ui.picked.has(j.id),
           onchange: e => { ui.picked[e.target.checked ? "add" : "delete"](j.id); tick(); }}) : ""),
-        h("td", {}, h("a", {href: "#dispatch/" + j.id}, h("b", {}, j.title)), h("span", {class: "sub"}, address(j) + (j.end !== j.start ? ", until " + shortDay(j.end) : "")), h("span", {class: "sub mid-only"}, E.nameOf(base, j.vendor_id))),
-        h("td", {class: "mid-hide"}, E.nameOf(base, j.vendor_id)), h("td", {class: "r"}, usd(j.value)),
+        h("td", {}, h("a", {href: "#dispatch/" + j.id}, h("b", {}, j.title)), h("span", {class: "sub"}, address(j) + (j.end !== j.start ? ", until " + shortDay(j.end) : "")), h("span", {class: "sub mid-only"}, vendorName(j.vendor_id))),
+        h("td", {class: "mid-hide"}, vendorName(j.vendor_id)), h("td", {class: "r"}, usd(j.value)),
         h("td", {}, jobMark(j), (s.v.state === "held" ? s.v.gaps : []).map(g => h("span", {class: "sub", css: {marginTop: "3px"}}, E.gapText(g)))));
     })])));
 }
@@ -642,7 +663,7 @@ function jobDetail(j) {
   const names = c => E.gapText(v.gaps.find(g => g.code === c) || {code: c, doc_type: "coi", have: null, need: 0});
   return h("div", {class: "stack", css: {gap: "22px"}},
     h("div", {}, h("div", {css: {marginBottom: "8px"}}, jobMark(j)), h("h2", {class: "title", tabindex: "-1"}, j.title),
-      h("dl", {class: "kv", css: {marginTop: "14px"}}, [["When", day(j.start) + (j.end !== j.start ? " to " + shortDay(j.end) : "")], ["Vendor", entityLink(j.vendor_id)],
+      h("dl", {class: "kv", css: {marginTop: "14px"}}, [["When", day(j.start) + (j.end !== j.start ? " to " + shortDay(j.end) : "")], ["Vendor", j.vendor_id ? entityLink(j.vendor_id) : "No vendor"],
         ["Property", h("a", {class: "link", href: "#properties/" + prop.id}, prop.address)], ["Value", usd(j.value)], ["Rules", h("a", {class: "link", href: "#rules"}, "Version " + v.rules)]].map(([a, b]) => h("div", {}, h("dt", {}, a), h("dd", {}, b))))),
     rel && h("div", {class: "stack"}, s.lost && h("p", {class: "note b"}, icon("triangle-alert"), h("span", {}, "The cover changed after this job was released.")),
       h("p", {class: "muted"}, "Released by " + rel.by + ", " + day(rel.at.slice(0, 10)) + (rel.override ? ", under " + rel.override : "")), can(1) && h("div", {}, button([icon("rotate-ccw"), "Recall"], () => run("recall", {job_id: j.id}, "Job recalled", () => run("release", {job_ids: [j.id]}, "Released again"))))),
@@ -654,8 +675,8 @@ function jobDetail(j) {
       return h("li", {}, tile(kind === "good" ? "check" : kind === "warn" ? "clock" : "x", kind), h("span", {class: "txt"}, h("b", {}, SHORT[k]), h("span", {class: "sub"}, rule ? rule.label : "")),
         h("span", {class: "r"}, h("b", {class: kind === "good" ? "" : kind}, has || (money ? "None" : "No")), money && h("span", {class: "sub"}, "needs " + E.money(v.need[k].value))));
     }))),
-    alts.length > 0 && can(1) && h("div", {class: "stack"}, h("h3", {}, "Cleared for this job"), alts.map(a => h("div", {class: "row between well"}, h("a", {class: "who2", href: "#vendors/" + a}, avatar(E.nameOf(base, a)), h("b", {}, E.nameOf(base, a))),
-      button("Assign", () => run("reassign", {job_id: j.id, vendor_id: a}, "Assigned to " + E.nameOf(base, a), () => run("reassign", {job_id: j.id, vendor_id: j.vendor_id}, "Assigned back")), {class: "sm"})))),
+    alts.length > 0 && can(1) && h("div", {class: "stack"}, h("h3", {}, "Cleared for this job"), alts.map(a => h("div", {class: "row between well"}, h("a", {class: "who2", href: "#vendors/" + a}, avatar(E.nameOf(base, a)), h("span", {}, h("b", {}, E.nameOf(base, a)), !j.vendor_id && h("span", {class: "sub"}, cap(E.byId(base.vendors, a).trade)))),
+      button("Assign", () => run("reassign", {job_id: j.id, vendor_id: a}, "Assigned to " + E.nameOf(base, a), j.vendor_id && (() => run("reassign", {job_id: j.id, vendor_id: j.vendor_id}, "Assigned back"))), {class: "sm"})))),
     v.state === "held" && !rel && overrideForm(j, v),
     past.length > 0 && h("div", {class: "stack"}, h("h3", {}, "Overrides"), past.map(o => h("div", {class: "well"}, h("div", {class: "row between"}, h("b", {}, base.policy.override.reasons[o.reason]), v.override === o.id && can(2) && button("End now", () => run("revoke_override", {override_id: o.id}, "Override ended"), {class: "sm"})),
       h("p", {}, o.note), h("p", {class: "sub"}, o.codes.map(names).join("; ")), h("p", {class: "sub"}, o.by + ". " + (o.revoked_at ? "Ended by " + o.revoked_by : (o.expires_at <= ctx.now ? "Ended " : "Ends ") + shortDay(o.expires_at.slice(0, 10)) + ", " + o.expires_at.slice(11, 16) + " UTC"))))));
@@ -873,7 +894,7 @@ function viewProperty(id, docId) {
   return h("div", {class: "page"}, h("header", {class: "head"}, h("div", {class: "grow"}, crumb("#properties", "Properties"), h("h1", {class: "title", tabindex: "-1"}, p.address)), o && addFile(o.id)),
   h("section", {class: "card place"}, h("div", {class: "art"}, building(p)), h("div", {class: "in"}, fact("Property", kindLine(p)), o && fact("Owner", o.name), fact("Booked", plural(f.jobs.length, "job") + (f.jobs.length ? ", " + usd(f.jobs.reduce((a, j) => a + j.value, 0)) : "")), placeMark(f))),
   h("div", {class: "grid g-side"}, h("div", {class: "stack", css: {gap: "20px"}}, calendar(id),
-    flush("truck", "Jobs", all.length ? h("div", {class: "items"}, all.sort((a, b) => a.start < b.start ? 1 : -1).map(j => h(j.done ? "div" : "a", {href: j.done ? null : "#dispatch/" + j.id}, h("span", {class: "txt"}, h("b", {}, j.title), h("span", {class: "sub"}, shortDay(j.start) + ", " + E.nameOf(base, j.vendor_id))), j.done ? mark("done") : jobMark(j)))) : empty("truck", "No jobs yet")),
+    flush("truck", "Jobs", all.length ? h("div", {class: "items"}, all.sort((a, b) => a.start < b.start ? 1 : -1).map(j => h(j.done ? "div" : "a", {href: j.done ? null : "#dispatch/" + j.id}, h("span", {class: "txt"}, h("b", {}, j.title), h("span", {class: "sub"}, shortDay(j.start) + ", " + vendorName(j.vendor_id))), j.done ? mark("done") : jobMark(j)))) : empty("truck", "No jobs yet")),
     model.lapses.length > 0 && flush("shield-off", "Days without cover", h("div", {class: "items"}, model.lapses.map(l => h("a", {href: "#vendors/" + l.vendor_id}, h("span", {class: "txt"}, h("b", {}, l.vendor), h("span", {class: "sub"}, day(l.from) + " to " + day(l.to))), badge("bad", plural(l.days, "day"))))))),
   h("div", {class: "stack pair", css: {gap: "20px"}}, h("section", {class: "card hero"}, badge("", "Audit pack", "archive"), h("h2", {}, plural(inPack, "document") + ", " + plural(all.length, "job")),
       h("p", {class: "muted"}, [plural(model.overrides.length, "override"), plural(model.events.length, "log entry", "log entries"), model.documents.length - inPack + " withheld"].join(", ")), can(1) && button([icon("download"), "Export"], () => exportPack(id), {css: {marginTop: "18px"}})),
@@ -908,7 +929,7 @@ function zip(files) {
 }
 async function exportPack(id) {
   const name = "audit-pack-" + id + ".zip";
-  if (!demo) { location.href = "/api/packs/" + id + ".zip"; toast("Audit pack exported"); return; }
+  if (!demo) { if (await fetchFile("/api/packs/" + id + ".zip", name)) toast("Audit pack exported"); return; }
   const enc = new TextEncoder(), model = E.packModel(base, state, ctx, id), files = {}, hashes = {};
   Object.entries(E.packFiles(base, model)).forEach(([k, v]) => { files[k] = enc.encode(v); });
   model.documents.filter(d => d.included && demo.files[d.id]).forEach(d => { files["documents/" + d.entity_id + "_" + d.doc_type + "_" + d.sha256.slice(0, 8) + ".pdf"] = bytes(demo.files[d.id]); });
@@ -962,7 +983,7 @@ function fillImpact(el, latest) {
   const row = (href, name, sub, notes, tone) => h("li", {}, h("a", {href}, h("b", {}, name)), h("span", {class: "sub"}, sub), notes.map(t => h("span", {class: "sub " + tone}, t)));
   const jobs = E.openJobs(base, state, ctx.today), part = (head, tone, ids) => ids.length > 0 && h("div", {}, h("h3", {}, head), h("ul", {class: "impact"}, ids.map(id => {
     const j = E.byId(jobs, id), x = r.jobs.find(y => y.job_id === id);
-    return row("#dispatch/" + id, j.title, shortDay(j.start) + ", " + E.nameOf(base, j.vendor_id), x.added.length ? x.added.map(E.gapText) : ["Clear"], tone);
+    return row("#dispatch/" + id, j.title, shortDay(j.start) + ", " + vendorName(j.vendor_id), x.added.length ? x.added.map(E.gapText) : ["Clear"], tone);
   })));
   el.replaceChildren(...[title, h("div", {class: "three"}, big(r.newly_held.length, "put on hold", "bad"), big(r.newly_clear.length, "cleared", "good"), big(r.vendors.length, "vendors", "")),
     part("Put on hold", "bad", r.newly_held), part("Cleared", "good", r.newly_clear),
@@ -982,8 +1003,8 @@ function ruleCard(r) {
     h("div", {class: "lim"}, E.KEYS.filter(k => r.require[k]).map(k => h("span", {}, icon(RULE_ICON[k] || "umbrella"), SHORT[k], E.MONEY.includes(k) && h("b", {}, E.money(r.require[k]))))));
 }
 function ruleForm(r, rules, changed) {
-  const number = (label, get, set) => h("label", {class: "f"}, h("span", {}, label), h("input", {type: "text", inputmode: "numeric", class: "field", "aria-label": r.label + ": " + label, placeholder: "None", value: get() ? E.commas(get()) : "",
-    oninput: e => { set(+e.target.value.replace(/[^0-9]/g, "").slice(0, 9)); changed(); }, onblur: e => { e.target.value = get() ? E.commas(get()) : ""; }}));
+  const number = (label, get, set) => h("label", {class: "f"}, h("span", {}, label), h("input", {type: "text", inputmode: "numeric", class: "field", "aria-label": r.label + ": " + label, placeholder: "None", value: get() > 0 ? E.commas(get()) : "",
+    oninput: e => { const n = E.parseAmount(e.target.value); set(n === null ? -1 : n); changed(); }, onblur: e => { const bad = get() === -1; e.target.setAttribute("aria-invalid", bad); if (!bad) e.target.value = get() ? E.commas(get()) : ""; }}));
   const tick = (on, label, set) => h("label", {class: "tick"}, h("input", {type: "checkbox", checked: on, onchange: e => { set(e.target.checked); changed(); }}), icon("check"), label);
   const toggle = (w, key, x) => on => { const s = new Set(w[key] || []); s[on ? "add" : "delete"](x); if (s.size) w[key] = [...s].sort(); else delete w[key]; };
   const put = (o, k) => n => { if (n) o[k] = n; else delete o[k]; };
@@ -1024,7 +1045,7 @@ function viewActivity(tab) {
   })))) : empty("refresh-cw", "No changes"));
   return h("div", {class: "page"}, h("header", {class: "head"}, h("h1", {class: "title grow", tabindex: "-1"}, "Activity"),
     h("nav", {class: "seg", "aria-label": "Activity"}, h("a", {href: "#activity", "aria-current": changes ? null : "page"}, "Log"), h("a", {href: "#activity/buildium", "aria-current": changes ? "page" : null}, "Buildium changes")),
-    !changes && h("div", {class: "search foldable"}, icon("search"), input), !changes && button([icon("download"), "Export CSV"], () => download("activity.csv", [["Time", "Who", "Event", "Record", "Detail"]].concat(state.log.map(e => [e.ts, e.actor, e.event, e.entity_id, e.detail])).map(r => r.map(E.csvCell).join(",")).join("\r\n") + "\r\n", "text/csv"))),
+    !changes && h("div", {class: "search foldable"}, icon("search"), input), !changes && button([icon("download"), "Export CSV"], () => !demo ? fetchFile("/api/activity.csv", "activity.csv") : download("activity.csv", [["Time", "Who", "Event", "Record", "Detail"]].concat(state.log.map(e => [e.ts, e.actor, e.event, e.entity_id, e.detail])).map(r => r.map(E.csvCell).join(",")).join("\r\n") + "\r\n", "text/csv"))),
   box, base.notes.map(n => h("p", {class: "muted small"}, cap(n))));
 }
 
@@ -1033,7 +1054,9 @@ const VIEWS = {overview: ["Overview", viewOverview, "layout-dashboard"], work: [
   properties: ["Properties", viewProperties, "building-2"], rules: ["Rules", viewRules, "list-checks"], activity: ["Activity", viewActivity, "history"]};
 const OLD = {"": "overview", dashboard: "overview", queue: "work", how: "overview"};
 function route() {
-  let [name, a, b] = decodeURIComponent(location.hash.slice(1)).split("/");
+  let hash = location.hash.slice(1);
+  try { hash = decodeURIComponent(hash); } catch (_) { hash = ""; } // a link cut in the middle
+  let [name, a, b] = hash.split("/");
   if (name in OLD) { name = OLD[name]; a = b = undefined; }
   if (name === "owners") {
     name = "properties";
@@ -1058,7 +1081,7 @@ function frame(current) {
     : [can(1) && item("refresh-cw", "Read documents again", async () => { toast("Reading documents"); try { const r = await call("POST", "/api/audit", {}); etag = null; await reload(); toast(plural(r.new, "new draft")); } catch (e) { toast(e.message); } }),
       item("log-out", "Sign out", async () => { try { await call("POST", "/api/logout", {}); } catch (_) { /* signed out already */ } me = null; etag = null; pages = {}; signIn(); })];
   const steps = size => [button("+1 day", () => move(1), {class: size, "aria-label": "Next day"}), button("+1 week", () => move(7), {class: size, "aria-label": "Next week"})];
-  $("#top").replaceChildren(brand(), h("nav", {class: "nav", "aria-label": "Main"}, Object.entries(VIEWS).map(([k, [label, , ic]]) => h("a", {class: k === "rules" || k === "activity" ? "wide" : null, href: "#" + k, "aria-current": k === current ? "page" : null}, h("span", {class: "ico"}, icon(ic)), h("span", {}, label),
+  $("#top").replaceChildren(brand(), h("nav", {class: "nav", "aria-label": "Main"}, Object.entries(VIEWS).filter(v => v[1][2]).map(([k, [label, , ic]]) => h("a", {class: k === "rules" || k === "activity" ? "wide" : null, href: "#" + k, "aria-current": k === (current === "plan" ? "overview" : current) ? "page" : null}, h("span", {class: "ico"}, icon(ic)), h("span", {}, label),
       k === "work" && waiting ? h("span", {class: "count"}, String(waiting), h("span", {class: "sr"}, " waiting")) : k === "dispatch" && held ? h("span", {class: "count red"}, String(held), h("span", {class: "sr"}, " held")) : null))),
     h("div", {class: "foot"}, state.clock && h("div", {class: "clock"}, h("div", {}, "Demo date"), h("b", {title: day(state.clock)}, shortDay(state.clock), h("span", {}, state.clock.slice(0, 4))), can(1) && h("div", {class: "two"}, steps("sm"))),
       menu("Account", [avatar(me.name), h("span", {class: "who"}, h("b", {}, me.name), h("span", {}, cap(me.role))), icon("chevron-down")], mine())));
@@ -1105,11 +1128,13 @@ const loading = () => h("div", {class: "page", "aria-busy": "true"}, h("p", {cla
 async function start() {
   if (demo) {
     base = demo.base; pages = demo.pages; state = E.clone(demo.state); me = demo.people[0];
-    try {
-      const kept = JSON.parse(localStorage.getItem(KEEP) || "null");
-      if (kept && kept.key === demo.key) { state = kept.state; me = demo.people.find(p => p.role === kept.role) || me; }
-    } catch (_) { /* start fresh */ }
-    draw();
+    const k = kept();
+    if (k) { state = k.state; me = demo.people.find(p => p.role === k.role) || me; }
+    try { draw(); } catch (e) {
+      if (!k) throw e;
+      state = E.clone(demo.state); // what was kept cannot be shown: start fresh
+      draw();
+    }
     return;
   }
   document.body.className = "out";
@@ -1120,6 +1145,10 @@ async function start() {
 document.head.append(h("link", {rel: "icon", href: "data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%23166534'/%3E%3Cpath d='M7.5 12.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"}));
 addEventListener("hashchange", () => { if ($("#dialog").open) $("#dialog").close(); draw(); });
 $("#dialog").addEventListener("click", e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+if (demo) addEventListener("storage", e => {
+  const k = e.key === KEEP && kept();
+  if (k && !ui.busy && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { state = k.state; draw(); }
+});
 let roomy = innerWidth > 900;
 addEventListener("resize", () => { if (roomy !== innerWidth > 900) { roomy = !roomy; draw(); } });
 document.addEventListener("click", e => document.querySelectorAll("details.menu[open]").forEach(d => { if (!d.contains(e.target) || e.target.closest(".item")) d.open = false; }));

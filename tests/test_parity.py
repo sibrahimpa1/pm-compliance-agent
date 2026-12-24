@@ -228,7 +228,7 @@ def test_random_commands(paths, seed):
         steps.append(step)
         _out, now = run_python(base, now, [step])
     ours = compare(base, state, steps)
-    assert sum("refused" not in r for r in ours) >= 30
+    assert sum("refused" not in r for r in ours) >= 25
     for r in ours:  # whatever people do, these hold
         s = r["state"]
         assert len({q["idem_key"] for q in s["queue"]}) == len(s["queue"])

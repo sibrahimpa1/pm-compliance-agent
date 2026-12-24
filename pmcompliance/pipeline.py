@@ -123,7 +123,8 @@ def _corrected(ex: Extraction, doc: dict, state: dict, req: dict, name: str) -> 
 
 
 def run_audit(paths: Paths, store: Store, as_of: Optional[date] = None, mode: str = "offline",
-              api_available: bool = True, record: bool = False) -> AuditRun:
+              api_available: bool = True, record: bool = False,
+              follow: bool = False) -> AuditRun:
     fixed = as_of is not None
     today = as_of or date.today()
     req = load_requirements(paths.config)
@@ -181,7 +182,8 @@ def run_audit(paths: Paths, store: Store, as_of: Optional[date] = None, mode: st
     needed = {o.entity_id: required_docs(req, "owner", has_hoa=o.has_hoa) for o in owners}
     base = snapshot.build(req, vendors, owners, jobs, docs, inbox, needed,
                           adapter.notes + ["skipped " + s for s in run.skipped])
-    run.new_items = store.save_audit(base, state["rulesets"], today.isoformat(), fixed)
+    run.new_items = store.save_audit(base, state["rulesets"], today.isoformat(), fixed,
+                                     started=today.isoformat() if follow else None)
 
     def files(eid: str, name: str) -> List[Extraction]:
         return [_corrected(extracted[d["id"]], by, state, req, name)

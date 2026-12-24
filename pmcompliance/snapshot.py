@@ -49,11 +49,14 @@ def _is_no(text: str) -> bool:
     return " ".join(text.lower().split()).strip(" .-") in _NO
 
 
+_REFUSED = re.compile(r"\b(?:not|no|non|without|never|except|excluded|excludes|excluding|unsigned|blank|missing|"
+                      r"pending|awaiting|tbd|declined)\b", re.IGNORECASE)
+
+
 def _names_company(text: str, req: dict) -> bool:
     wanted = names.normalize(req["management_company"])
     return bool(wanted) and ((" %s " % wanted) in (" %s " % names.normalize(text))
-                             or names.similarity(text, req["management_company"])
-                             >= req["name_match"]["accept"])
+                             or names.match(text, req["management_company"], **req["name_match"]) == "match")
 
 
 def _value(kind: str, text: str, req: dict) -> Tuple[Any, Optional[str]]:
@@ -62,27 +65,33 @@ def _value(kind: str, text: str, req: dict) -> Tuple[Any, Optional[str]]:
         return None, None  # judged against each entity, see names below
     if kind == "date":
         d = parse_date(text)
-        return (d.isoformat(), None) if d else (None, "unreadable")
+        # "until further notice" is often written 12/31/9999; a person decides what that means
+        return (d.isoformat(), None) if d and 1990 <= d.year < 2100 else (None, "unreadable")
     if kind == "money":
         if _is_no(text):
             return None, None
         n = parse_money(text)
         return (n, None) if n is not None else (None, "unreadable")
     if kind == "signed":
-        return not _is_no(text), None
+        if _is_no(text) or text.strip(" ()[].-").lower() in ("unsigned", "not signed", "blank"):
+            return False, None
+        return (False, "unclear") if _REFUSED.search(text) else (True, None)
     if kind == "tin":
         return len(text) == 4, None
     if kind == "company":
-        return (False, None) if _is_no(text) else (_names_company(text, req), None)
+        if _is_no(text):
+            return False, None
+        return (False, "unclear") if _REFUSED.search(text) else (_names_company(text, req), None)
     if kind == "workers":
         if _is_no(text):
             return False, None
-        good = "statutory" in text.lower() or bool(parse_money(text))
+        good = bool(parse_money(text)) or ("statutory" in text.lower() and not _REFUSED.search(text))
         return (True, None) if good else (False, "unclear")
     if kind == "waiver":
         if _is_no(text):
             return False, None
-        return (True, None) if _names_company(text, req) else (False, "unclear")
+        good = _names_company(text, req) and not _REFUSED.search(text)
+        return (True, None) if good else (False, "unclear")
     raise ValueError(kind)
 
 

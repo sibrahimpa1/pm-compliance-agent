@@ -12,7 +12,7 @@ import os
 import zipfile
 from typing import Dict, Optional
 
-from . import desk
+from . import desk, pii
 from .pipeline import Paths
 from .store import Store
 
@@ -21,18 +21,34 @@ def _source(paths: Paths, doc: dict) -> str:
     """Where the original of a document lives. Uploads are stored under their hash."""
     if doc["path"].startswith("uploads/"):
         return os.path.join(paths.uploads, doc["sha256"] + ".pdf")
-    path = os.path.realpath(os.path.join(paths.data, doc["path"]))
-    if not path.startswith(os.path.realpath(paths.data) + os.sep):
+    root = os.path.realpath(paths.data)
+    path = os.path.realpath(os.path.join(root, doc["path"]))
+    if not path.startswith(root + os.sep):
         raise ValueError("document path leaves the data folder")
+    if not os.path.exists(path) and "*" in doc["file"]:
+        # The name held a tax or account number and is stored masked: find the file by its content.
+        folder = os.path.dirname(path)
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            found = os.path.realpath(os.path.join(folder, name))
+            if pii.mask(name) == doc["file"] and found.startswith(root + os.sep) and _hash(found) == doc["sha256"]:
+                return found
     return path
+
+
+def _hash(path: str) -> str:
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
 
 
 def read_original(paths: Paths, doc: dict) -> bytes:
     """The original bytes, only if they are still the ones that were read."""
-    with open(_source(paths, doc), "rb") as fh:
-        data = fh.read()
+    try:
+        with open(_source(paths, doc), "rb") as fh:
+            data = fh.read()
+    except FileNotFoundError:
+        raise desk.Refused("conflict", "%s is no longer there. Read the documents again" % doc["file"])
     if hashlib.sha256(data).hexdigest() != doc["sha256"]:
-        raise ValueError("%s changed since it was read" % doc["file"])
+        raise desk.Refused("conflict", "%s changed since it was read. Read the documents again" % doc["file"])
     return data
 
 

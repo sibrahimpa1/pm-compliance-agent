@@ -51,6 +51,10 @@ COMMANDS = {
     "reopen_draft": 1, "snooze": 1, "override": 2, "revoke_override": 2, "publish_rules": 2,
     "advance": 1,
 }
+# Anyone can have an address here, so sharing one says nothing about who wrote.
+SHARED_MAIL = ("gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
+               "yahoo.com", "aol.com", "icloud.com", "me.com", "proton.me", "protonmail.com",
+               "comcast.net", "att.net", "verizon.net", "sbcglobal.net", "gmx.com", "mail.com")
 SENSITIVE = ("w9", "direct_deposit")  # tax and bank details: where payment fraud starts
 
 
@@ -314,7 +318,7 @@ def decide(base: dict, state: dict, ctx: dict, job: dict, ruleset: Optional[dict
     vendor = by_id(base["vendors"], vid)
     prop = by_id(base["properties"], job["property_id"])
     if vendor is None:
-        gaps = [_gap("vendor_unknown", "unknown")]
+        gaps = [_gap("vendor_unknown", "unknown", have=vid or None)]
         return {"state": "held", "gaps": gaps, "warnings": [], "need": {}, "rules": rs["version"],
                 "override": None, "past_override": None}
     need = resolve(rs, vendor["trade"], prop, job["value"])
@@ -339,11 +343,9 @@ def decide(base: dict, state: dict, ctx: dict, job: dict, ruleset: Optional[dict
 
 def alternatives(base: dict, state: dict, ctx: dict, job: dict) -> List[str]:
     """Other vendors of the same trade that are clear for this job as it stands."""
-    current = by_id(base["vendors"], job["vendor_id"])
-    if current is None:
-        return []
+    current = by_id(base["vendors"], job["vendor_id"])  # none: the trade is not known, so offer every trade
     return [v["id"] for v in base["vendors"]
-            if v["trade"] == current["trade"] and v["id"] != current["id"]
+            if (current is None or (v["trade"] == current["trade"] and v["id"] != current["id"]))
             and decide(base, state, ctx, job, vendor_id=v["id"])["state"] == "clear"]
 
 
@@ -469,7 +471,7 @@ def gap_text(g: dict) -> str:
     if code == "unconfirmed":
         return "%s needs review" % name
     if code == "vendor_unknown":
-        return "Vendor is not active in Buildium"
+        return "Vendor is not active in Buildium" if g["have"] else "No vendor is assigned"
     if code.endswith("_missing"):
         return "%s missing" % name
     if code.endswith("_expired"):
@@ -632,7 +634,7 @@ def _change_text(v: Optional[str]) -> str:
 def awaiting_answer(base: dict, state: dict, ctx: dict) -> Dict[str, str]:
     """Entities whose own reply is still unread here. They are not reminded meanwhile."""
     out: Dict[str, str] = {}
-    for m in open_replies(base, state, ctx["today"]):
+    for m in open_replies(base, state, ctx):
         found = match_reply(base, state, ctx, m)
         if found["level"] in ("high", "medium"):
             out.setdefault(found["entity_id"], m["id"])
@@ -641,6 +643,12 @@ def awaiting_answer(base: dict, state: dict, ctx: dict) -> Dict[str, str]:
 
 def sync(base: dict, state: dict, ctx: dict) -> List[int]:
     """Create the drafts that are due, refresh the ones whose facts changed, close the rest."""
+    for j in base["jobs"]:  # released to someone who is no longer on the job
+        rel = state["released"].get(j["id"])
+        if rel and not j["done"] and rel["vendor_id"] != job_view(base, state, j)["vendor_id"]:
+            state["released"].pop(j["id"])
+            _log(state, ctx, "desk", "recalled", j["id"],
+                 "%s: the vendor was changed in Buildium" % j["title"])
     wanted: Dict[str, dict] = {}
     alive = set()  # requests still open
     replied = awaiting_answer(base, state, ctx)
@@ -675,7 +683,7 @@ def sync(base: dict, state: dict, ctx: dict) -> List[int]:
                     "payload": {"doc_id": d["id"]}, "doc_type": d["doc_type"], "entity": who}
         if vendor:
             for c in _changes(base, state, ctx, vendor, vendor_view(base, state, ctx, vendor)):
-                wanted["%s|%s|%s" % (eid, c["field"], c["new"])] = {
+                wanted[_change_key(state, "%s|%s|%s" % (eid, c["field"], c["new"]))] = {
                     "kind": "buildium_change", "recipient": "Buildium",
                     "channel": "buildium_api" if c["tier"] == "api" else "browser_step",
                     "subject": "%s: %s" % (CHANGE_LABEL[c["field"]], _change_text(c["new"])),
@@ -689,6 +697,8 @@ def sync(base: dict, state: dict, ctx: dict) -> List[int]:
                 and _reads_back(base, r):
             r["status"] = "verified"
             _log(state, ctx, "desk", "change_verified", r["entity_id"], "#%d %s" % (r["id"], r["subject"]))
+        if r["kind"] == "buildium_change" and r["status"] == "rejected" and r["idem_key"] not in wanted:
+            r["payload"]["over"] = True  # the reason to skip it is gone; the next one is a new question
         if r["status"] not in ("pending", "approved") or r["idem_key"] in wanted:
             continue
         if r["status"] == "approved" and r["payload"].get("request") in alive:
@@ -716,6 +726,16 @@ def sync(base: dict, state: dict, ctx: dict) -> List[int]:
                      decided_by=None, decided_at=None)
             r["payload"] = dict(w["payload"], source=body)
     return created
+
+
+def _change_key(state: dict, key: str) -> str:
+    """The same change can be needed again, a year after it was entered or skipped."""
+    mine = [r for r in state["queue"] if r["idem_key"].split("~")[0] == key]
+    if not mine:
+        return key
+    last = mine[-1]
+    settled = last["status"] == "verified" or (last["status"] == "rejected" and last["payload"].get("over"))
+    return "%s~%d" % (key, len(mine) + 1) if settled else last["idem_key"]
 
 
 def _reads_back(base: dict, row: dict) -> bool:
@@ -758,7 +778,7 @@ def match_reply(base: dict, state: dict, ctx: dict, msg: dict) -> dict:
         if sender == email:
             score += 45
             reasons.append("sender")
-        elif domain == email.split("@")[-1] and by_id(base["vendors"], who["id"]):
+        elif domain == email.split("@")[-1] and domain not in SHARED_MAIL and by_id(base["vendors"], who["id"]):
             score += 15
             reasons.append("domain")
         verdicts = [d["names"].get(who["id"]) for d in docs]
@@ -796,8 +816,10 @@ def match_reply(base: dict, state: dict, ctx: dict, msg: dict) -> dict:
             "warnings": warnings, "others": [s["entity_id"] for s in scored[1:4]]}
 
 
-def open_replies(base: dict, state: dict, today: str) -> List[dict]:
-    return [m for m in base["inbox"] if m["id"] not in state["replies"] and m["received"][:10] <= today]
+def open_replies(base: dict, state: dict, ctx: dict) -> List[dict]:
+    """Messages nobody handled. Timestamps are in UTC, which is a day ahead on a US evening."""
+    upto = max(ctx["today"], ctx["now"][:10])
+    return [m for m in base["inbox"] if m["id"] not in state["replies"] and m["received"][:10] <= upto]
 
 
 # ------------------------------------------------------------------------ what-if
@@ -967,6 +989,8 @@ def apply(base: dict, state: dict, ctx: dict, user: dict, name: str, p: dict) ->
                 values[f] = v
             if "expiry" in values and not values["expiry"]:
                 raise Refused("invalid", "Enter the expiry date")
+            if doc_type in ("coi", "landlord_insurance") and not values["effective"]:
+                raise Refused("invalid", "Enter the start date")
             if values.get("effective") and values["effective"] > values["expiry"]:
                 raise Refused("invalid", "The policy ends before it starts")
             if "name_ok" in values and not values["name_ok"]:
@@ -1094,7 +1118,7 @@ def apply(base: dict, state: dict, ctx: dict, user: dict, name: str, p: dict) ->
             wanted = ("approved", "rejected") if name == "reopen_draft" else ("pending",)
             if row["status"] not in wanted:
                 raise Refused("conflict", "Draft #%d is already %s" % (row["id"], row["status"]))
-            if name == "approve" and row["kind"] == "review_task":
+            if name != "reopen_draft" and row["kind"] == "review_task":
                 raise Refused("invalid", "Review the document instead")
             if name == "reopen_draft":
                 row.update(status="pending", decided_by=None, decided_at=None)

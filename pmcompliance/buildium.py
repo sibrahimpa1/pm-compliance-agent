@@ -19,6 +19,7 @@ import csv
 import io
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Dict, List, Optional
@@ -184,6 +185,12 @@ WORK_ORDER_EXPORT_COLUMNS = {"id": "Work Order ID", "title": "Title", "vendor_id
                              "end": "Due", "status": "Status"}
 
 
+def _units(text: str) -> int:
+    """'12', '12 units' and '1,200' are all counts people type into the export."""
+    digits = re.search(r"\d+", text.replace(",", ""))
+    return max(1, int(digits.group())) if digits else 1
+
+
 # ------------------------------------------------------------------ adapter
 class BuildiumAdapter:
     def __init__(self, api: BuildiumApiClient, exports_dir: str) -> None:
@@ -243,7 +250,7 @@ class BuildiumAdapter:
     def owners(self) -> List[OwnerRecord]:
         props = {r["property_id"]: PropertyRecord(r["property_id"], r["address"],
                                                   bool(parse_yes(r["hoa"])), r["hoa_name"],
-                                                  r["kind"], int(r["units"] or 1))
+                                                  r["kind"], _units(r["units"]))
                  for r in self._export("property_list.csv", PROPERTY_EXPORT_COLUMNS)}
         try:
             api_owners = self.api.rental_owners()
@@ -276,7 +283,8 @@ class BuildiumAdapter:
     def work_orders(self) -> List[WorkOrder]:
         try:
             rows = [{"id": "W-%d" % w["Id"], "title": w.get("Title") or "",
-                     "vendor_id": "V-%d" % w["VendorId"], "property_id": "P-%d" % w["PropertyId"],
+                     "vendor_id": "V-%d" % w["VendorId"] if w.get("VendorId") else "",
+                     "property_id": "P-%d" % w["PropertyId"] if w.get("PropertyId") else "",
                      "value": w.get("BillAmount") or 0, "start": w.get("StartDate"),
                      "end": w.get("DueDate"), "status": w.get("Status") or ""}
                     for w in self.api.work_orders()]
@@ -287,6 +295,9 @@ class BuildiumAdapter:
         for r in rows:
             start, end = parse_date(r["start"]), parse_date(r["end"]) or parse_date(r["start"])
             value = parse_money(str(r["value"]))
+            if not r["property_id"]:
+                self.notes.append("work order %s skipped: no property" % r["id"])
+                continue
             if start is None or end is None or value is None or end < start:
                 self.notes.append("work order %s skipped: unreadable dates or amount" % r["id"])
                 continue

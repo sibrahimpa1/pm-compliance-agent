@@ -531,3 +531,5 @@ body.out #main{display:flow-root}
 @media(min-width:901px){.g-side.keep{grid-template-columns:minmax(0,1fr) 332px}}
 @media(max-width:1240px) and (min-width:901px){.g-side.keep{grid-template-columns:minmax(0,1fr) 308px}.donut{gap:14px}.donut .ring{width:116px;height:116px}.prop .next .sub{display:none}}
 @media(max-width:1100px) and (min-width:901px){.pair:has(>:nth-child(3))>:nth-child(2){grid-row:span 2}.g-side>.pair:has(>:nth-child(3))>.hero{align-self:start}}
+
+[aria-invalid=true]{border-color:#c92b4e}

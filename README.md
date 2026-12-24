@@ -58,6 +58,7 @@ documents, uploads, inbox ─┴─ extract ─ check against the page ─ facts
 
 - The Buildium adapter reads sample responses, and the fields listed in `API_GAPS` are assumptions to confirm against a real account.
 - Sending writes to a local outbox file. Connect a mail provider there. The inbox is read from a folder.
+- A new vendor for a job is recorded on the desk only. Enter it in Buildium too. If Buildium then names a different vendor for a released job, the release is taken back.
 - The sample extractions come from the same source as the synthetic PDFs, so offline runs say nothing about model accuracy.
 - In live mode a scan is sent to the model as an image, unmasked.
 - One company per database.

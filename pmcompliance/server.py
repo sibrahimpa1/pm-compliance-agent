@@ -60,7 +60,7 @@ class App:
                 saved = store.desk()
                 clock = saved["state"]["clock"] if saved else None
                 day = date.fromisoformat(clock) if clock else self.fixed_day
-                run = run_audit(self.paths, store, as_of=day, mode=self.mode)
+                run = run_audit(self.paths, store, as_of=day, mode=self.mode, follow=bool(clock))
                 self.audited = date.today()
                 return len(run.new_items)
             finally:
@@ -261,8 +261,14 @@ class Handler(BaseHTTPRequestHandler):
     def state(self, store: Store, query: Dict[str, List[str]]) -> None:
         person = self.user(store)
         row = store.conn.execute("SELECT version, (SELECT max(id) FROM audit_log) AS last FROM desk").fetchone()
-        tag = '"%s-%s"' % (row["version"], row["last"]) if row else '""'
-        if row and self.headers.get("If-None-Match") == tag:
+        saved = store.desk() if row else None
+        tag = '""'
+        if saved:  # an override also ends, and a day also starts, without anybody writing to the desk
+            now = saved["state"]
+            ctx = store.context(now)
+            live = sum(1 for o in now["overrides"] if not o["revoked_at"] and o["expires_at"] > ctx["now"])
+            tag = '"%s-%s-%s-%s-%d"' % (row["version"], row["last"], person["role"], ctx["today"], live)
+        if saved and self.headers.get("If-None-Match") == tag:
             self.reply(304, headers={"ETag": tag})
             return
         self.json(200, self._state(store, person), {"ETag": tag})
@@ -274,7 +280,10 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(cid, str) or not re.match(r"\A[A-Za-z0-9-]{8,64}\Z", cid) \
                 or not isinstance(name, str) or not isinstance(payload, dict):
             raise HttpError(400, "The request is incomplete")
-        if name == "advance":
+        if name == "advance" and not store.ran(cid):
+            saved = store.desk()
+            if saved:  # refused moves must not send anything
+                desk.apply(saved["base"], saved["state"], store.context(saved["state"]), person, name, payload)
             self.app.deliver_now(store)
         result = store.command({"name": person["name"], "role": person["role"]}, name, payload,
                                command_id=cid)
@@ -309,6 +318,13 @@ class Handler(BaseHTTPRequestHandler):
         store.log(person["name"], "original_opened", doc["entity_id"], doc["file"])
         self.reply(200, data, "application/pdf",
                    {"Content-Disposition": 'attachment; filename="%s.pdf"' % doc_id})
+
+    def activity(self, store: Store) -> None:
+        self.user(store)
+        rows = store.conn.execute("SELECT ts, actor, event, entity_id, detail FROM audit_log ORDER BY id")
+        text = desk._csv(["Time", "Who", "Event", "Record", "Detail"], [list(r) for r in rows])
+        self.reply(200, text.encode("utf-8"), "text/csv; charset=utf-8",
+                   {"Content-Disposition": 'attachment; filename="activity.csv"'})
 
     def pack_route(self, store: Store, property_id: str) -> None:
         person = self.user(store, "coordinator")
@@ -357,6 +373,7 @@ ROUTES = [(m, re.compile(p), a) for m, p, a in (
     ("POST", r"\A/api/audit\Z", Handler.audit_route), ("POST", r"\A/api/upload\Z", Handler.upload),
     ("GET", r"\A/api/documents/(D[0-9a-f]{11})/page\Z", Handler.page),
     ("GET", r"\A/api/documents/(D[0-9a-f]{11})/file\Z", Handler.original),
+    ("GET", r"\A/api/activity\.csv\Z", Handler.activity),
     ("GET", r"\A/api/packs/(P-\d{1,12})\.zip\Z", Handler.pack_route),
 )]
 WITH_QUERY = (Handler.state, Handler.upload)

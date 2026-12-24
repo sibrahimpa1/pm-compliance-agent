@@ -253,11 +253,15 @@ class Store:
             return {"today": state["clock"], "now": state["clock"] + now[10:]}
         return {"today": date.today().isoformat(), "now": now}
 
-    def save_audit(self, base: dict, rulesets: List[dict], today: str, fixed: bool) -> List[int]:
-        """Store what the audit read and bring the drafts in step. Returns new draft ids."""
+    def save_audit(self, base: dict, rulesets: List[dict], today: str, fixed: bool,
+                   started: Optional[str] = None) -> List[int]:
+        """Store what the audit read and bring the drafts in step. Returns new draft ids.
+        `started` is the desk's date when the audit began; if it moved since, the newer one stays."""
         with self.tx():
             saved = self.desk()
             state = saved["state"] if saved else desk.new_state(rulesets)
+            if fixed and started and state["clock"] and state["clock"] != started:
+                today = state["clock"]
             state["clock"] = today if fixed else None
             ctx = {"today": today, "now": today + self.now()[10:] if fixed else self.now()}
             created = desk.sync(base, state, ctx)
@@ -285,6 +289,9 @@ class Store:
                 self.conn.execute("INSERT INTO commands VALUES (?,?,?,?,?)",
                                   (command_id, user["name"], digest, json.dumps(result), self.stamp()))
         return result
+
+    def ran(self, command_id: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM commands WHERE id=?", (command_id,)).fetchone() is not None
 
     # ------------------------------------------------------------- documents
     def extraction(self, key: str) -> Optional[dict]:
