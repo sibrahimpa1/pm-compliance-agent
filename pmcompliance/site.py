@@ -1,7 +1,7 @@
 """Build the static demo in site/ (index.html + data.json).
 
-The page is one self-contained file: styles, scripts and data inline, no CDN and no web font, so
-it works from file:// and from GitHub Pages. It runs the same engine as the server version; what
+The page is one self-contained file: styles, font, scripts and data inline and no CDN, so it works
+from file:// and from GitHub Pages. It runs the same engine as the server version; what
 you decide stays in your browser. Every string passed through the PII mask first.
 
     python -m pmcompliance.site      # runs the offline demo, then writes site/
@@ -23,6 +23,11 @@ WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 
 def asset(name: str) -> str:
     with open(os.path.join(WEB, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def font() -> bytes:
+    with open(os.path.join(WEB, "dm-sans.woff2"), "rb") as fh:
         return fh.read()
 
 
@@ -63,9 +68,10 @@ def write_site(run: AuditRun, store: Store, site_dir: str, paths: Optional[Paths
         fh.write("\n")
     # "<" never appears inside the JSON block, so no value can close it or open a comment.
     embedded = json.dumps(data, sort_keys=True, separators=(",", ":")).replace("<", "\\u003c")
-    css = asset("app.css")
+    css = asset("app.css").replace(
+        "url(dm-sans.woff2)", "url(data:font/woff2;base64,%s)" % base64.b64encode(font()).decode("ascii"))
     scripts = [asset("engine.js"), asset("app.js")]
-    csp = ("default-src 'none'; img-src data: blob:; base-uri 'none'; form-action 'none'; "
+    csp = ("default-src 'none'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; "
            "style-src %s; script-src %s" % (_hash(css), " ".join(_hash(s) for s in scripts)))
     head = '<meta http-equiv="Content-Security-Policy" content="%s"><style>%s</style>' % (csp, css)
     body = '<script id="data" type="application/json">%s</script>%s' % (

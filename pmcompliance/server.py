@@ -26,7 +26,7 @@ from .store import NotApproved, Store, _parse_ts
 MAX_JSON = 256 * 1024
 MAX_UPLOAD = 10 * 1024 * 1024
 LOG_ROWS = 400
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
        "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 STATUS = {"forbidden": 403, "invalid": 400, "conflict": 409}
 
@@ -212,6 +212,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------------ routes
     def asset(self, store: Store, name: str) -> None:
+        if name == "dm-sans.woff2":
+            self.reply(200, site.font(), "font/woff2")
+            return
         name = name or "index.html"
         kinds = {"html": "text/html; charset=utf-8", "css": "text/css; charset=utf-8",
                  "js": "text/javascript; charset=utf-8"}
@@ -347,7 +350,7 @@ def _no_constant(name: str) -> None:
 
 
 ROUTES = [(m, re.compile(p), a) for m, p, a in (
-    ("GET", r"\A/(index\.html|app\.css|engine\.js|app\.js|)\Z", Handler.asset),
+    ("GET", r"\A/(index\.html|app\.css|engine\.js|app\.js|dm-sans\.woff2|)\Z", Handler.asset),
     ("GET", r"\A/healthz\Z", Handler.health), ("GET", r"\A/readyz\Z", Handler.ready),
     ("POST", r"\A/api/login\Z", Handler.login), ("POST", r"\A/api/logout\Z", Handler.logout),
     ("GET", r"\A/api/state\Z", Handler.state), ("POST", r"\A/api/command\Z", Handler.command_route),

@@ -1251,10 +1251,10 @@ def pack_files(base: dict, m: dict) -> Dict[str, str]:
     event_head = ["Time", "Who", "Event", "Record", "Detail"]
     html = (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>%s</title><style>"
-        "body{font:13px/1.45 system-ui,sans-serif;color:#1b2430;margin:32px}h1{font-size:20px;margin:0}"
-        "h2{font-size:14px;margin:24px 0 8px}table{border-collapse:collapse;width:100%%}"
-        "th,td{border:1px solid #c9d0d8;padding:4px 8px;text-align:left;vertical-align:top;"
-        "overflow-wrap:anywhere}th{background:#eef1f4}@page{size:landscape;margin:12mm}</style></head><body>"
+        "body{font:13px/1.5 'DM Sans',system-ui,sans-serif;color:#16231a;margin:36px;background:#fff}h1{font-size:24px;letter-spacing:-.02em;margin:0}"
+        "h2{font-size:15px;margin:26px 0 10px}p{color:#5b675d}table{border-collapse:separate;border-spacing:0;width:100%%;border:1px solid #dfe5da;border-radius:12px}"
+        "th,td{border-bottom:1px solid #e6ebe2;padding:7px 10px;text-align:left;vertical-align:top;"
+        "overflow-wrap:anywhere}tr:last-child td{border-bottom:0}th{color:#5b675d;font-weight:500}@page{size:landscape;margin:12mm}</style></head><body>"
         "<h1>%s</h1><p>%s. Owner: %s. As of %s.</p><h2>Jobs</h2>%s<h2>Overrides</h2>%s"
         "<h2>Days without cover</h2>%s<h2>Documents</h2>%s</body></html>\n") % (
             _esc(p["address"]), _esc(p["address"]), _esc(base["company"]), _esc(m["owner"]),

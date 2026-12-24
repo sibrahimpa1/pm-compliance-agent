@@ -4,11 +4,13 @@ A work queue for property managers: it reads vendor and owner documents, decides
 
 **Live demo:** https://sibrahimpa1.github.io/pm-compliance-agent/ (synthetic data, runs in the browser, nothing is sent)
 
-![A certificate beside the job it clears](docs/screenshots/app.png)
+![Overview with the deadline calendar, jobs ready to release and what needs a person](docs/screenshots/overview.png)
 
-| Dispatch | Vendors |
+| Work | Dispatch |
 | --- | --- |
-| ![Jobs by day with the decision for each](docs/screenshots/dispatch.png) | ![Requirements by vendor](docs/screenshots/vendors.png) |
+| ![A certificate beside the jobs it clears](docs/screenshots/work.png) | ![Jobs by day with the decision for each](docs/screenshots/dispatch.png) |
+| **Properties** | **Vendors** |
+| ![A card for each property](docs/screenshots/properties.png) | ![Requirements met by each vendor](docs/screenshots/vendors.png) |
 
 ## What it does
 
@@ -62,4 +64,4 @@ documents, uploads, inbox ─┴─ extract ─ check against the page ─ facts
 
 All vendors, owners, policies and numbers are invented. Not affiliated with Buildium.
 
-MIT License. Copyright (c) 2026 Senka Ibrahimpašić.
+MIT License. Copyright (c) 2026 Senka Ibrahimpašić. The DM Sans font is under the SIL Open Font License, the icons are from Lucide under the ISC License.

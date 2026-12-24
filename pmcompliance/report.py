@@ -19,31 +19,34 @@ KIND_TEXT = {"renewal_reminder": "Renewal reminder", "document_request": "Docume
              "buildium_change": "Buildium change"}
 
 CSS = """
-:root{--ink:#211f1a;--muted:#5e5747;--line:#ddd3bb;--head:#f7f0dd;--ok:#1f6a3f;--bad:#ab2418;--warn:#7a4c00}
+:root{--ink:#16231a;--muted:#5b675d;--line:#e3e8df;--ok:#0b6b4b;--bad:#ad1f41;--warn:#8a4b06}
 *{box-sizing:border-box}
-body{margin:0;background:#fffefa;color:var(--ink);font:14px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;
-font-variant-numeric:tabular-nums}
-.wrap{max-width:1320px;margin:0 auto;padding:24px 32px 48px}
-h1{font-size:22px;line-height:28px;margin:0}
-h2{font-size:15px;margin:32px 0 8px}
-p{margin:4px 0;color:var(--muted)}
-.scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;border-top:2px solid var(--ink);border-bottom:1px solid var(--ink);font-size:13px}
-th{text-align:left;font-weight:700;padding:8px 10px;border-bottom:1px solid var(--ink);vertical-align:bottom}
-td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-.name{font-weight:700}
+body{margin:0;background:radial-gradient(900px 420px at 88% -120px,#e2efcd,transparent),radial-gradient(800px 420px at 8% -160px,#d5e8da,transparent),#f4f5f0;
+background-repeat:no-repeat;color:var(--ink);font:14px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1360px;margin:0 auto;padding:36px 32px 48px}
+h1{font-size:28px;line-height:1.2;letter-spacing:-.03em;font-weight:600;margin:0}
+h2{font-size:16px;font-weight:600;margin:32px 0 12px}
+p{margin:6px 0;color:var(--muted)}
+.scroll{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 14px 32px -18px rgb(18 40 24/.16)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:12px;font-weight:500;color:var(--muted);padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:bottom}
+td{padding:14px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.name{font-weight:600}
 .small,.why{font-size:12px;color:var(--muted)}
 .why{max-width:260px}
 .mono{color:var(--muted)}
-.pill{font-weight:700;white-space:nowrap}
-.compliant,.sent,.verified,.active,.ok{color:var(--ok)}
-.expired,.missing,.paused{color:var(--bad)}
-.expiring_soon,.pending,.needs_review,.warn{color:var(--warn)}
-.na,.rejected,.closed{color:var(--muted);font-weight:400}
+.pill,.active,.paused{display:inline-block;font-size:12px;font-weight:550;white-space:nowrap;padding:3px 10px;border-radius:99px;background:#eef1ec;color:var(--muted)}
+.compliant,.sent,.verified,.active{background:#e2f4ea;color:var(--ok)}
+.expired,.missing,.paused{background:#fde8ec;color:var(--bad)}
+.expiring_soon,.pending,.needs_review{background:#fdf0d9;color:var(--warn)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}
 .quote{margin:0 0 6px}
 .src{color:var(--muted);font-size:12px}
-details{margin-top:16px} summary{cursor:pointer}
-@media print{.wrap{padding:0}}
+details{margin-top:16px} summary{cursor:pointer;font-weight:550;margin-bottom:12px}
+footer{margin-top:28px;font-size:12px;color:var(--muted)}
+@media(max-width:640px){.wrap{padding:24px 16px 40px}}
+@media print{.wrap{padding:0}.scroll{box-shadow:none}}
 """
 
 
